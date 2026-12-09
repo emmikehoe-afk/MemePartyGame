@@ -797,7 +797,7 @@ async function lobby(el, r, seq, update = false) {
         button('start', icon('play') + ' Start game', 'primary wide') +
         '</div>'
       : '<p>Waiting for the host to start.</p>') +
-    '</div><div id="shared"></div>'
+    '</div><div id="shared"></div><div class="lobby-share-slot"></div>'
   if (!update) rules.replaceChildren(...nextRules.children)
   else {
     $('fieldset', rules).disabled = !own
@@ -831,10 +831,12 @@ async function lobby(el, r, seq, update = false) {
             .join() &&
         !!to.innerHTML === !!from.innerHTML
       ) {
-        for (const n of $$('[data-pack]', to)) n.checked = s.packs.includes(n.dataset.pack)
+        if (rules.getAttribute('aria-busy') !== 'true')
+          for (const n of $$('[data-pack]', to)) n.checked = s.packs.includes(n.dataset.pack)
       } else if (to.innerHTML !== from.innerHTML) to.replaceChildren(...from.children)
     }
     for (const n of $$('[data-setting]', rules)) {
+      if (n.dataset.saving) continue
       const k = n.dataset.setting
       if (n.type === 'checkbox') n.checked = !!s[k]
       else if (
@@ -852,6 +854,18 @@ async function lobby(el, r, seq, update = false) {
   }
   $('#moreRules').ontoggle = (e) =>
     sessionStorage.setItem('mpg-rules-open', e.target.open ? '1' : '0')
+  async function saveSettings(input, changes) {
+    input.dataset.saving = String(Number(input.dataset.saving || 0) + 1)
+    rules.setAttribute('aria-busy', 'true')
+    try {
+      await command('settings', { settings: changes })
+    } finally {
+      const remaining = Number(input.dataset.saving) - 1
+      if (remaining) input.dataset.saving = String(remaining)
+      else delete input.dataset.saving
+      if (!rules.querySelector('[data-saving]')) rules.setAttribute('aria-busy', 'false')
+    }
+  }
   $$('[data-setting]', rules).forEach(
     (n) =>
       (n.onchange = guard(async () => {
@@ -861,12 +875,12 @@ async function lobby(el, r, seq, update = false) {
         }
         n.dataset.saved = n.value
         try {
-          await command('settings', {
-            settings: {
-              [n.dataset.setting]:
-                n.type === 'checkbox' ? n.checked : n.type === 'number' ? Number(n.value) : n.value,
-            },
+          await saveSettings(n, {
+            [n.dataset.setting]:
+              n.type === 'checkbox' ? n.checked : n.type === 'number' ? Number(n.value) : n.value,
           })
+          if (!n.dataset.saving && n.value === n.dataset.saved && n.type !== 'checkbox')
+            n.value = room.settings[n.dataset.setting]
         } catch (error) {
           if (n.type === 'checkbox') n.checked = !!room.settings[n.dataset.setting]
           else n.value = room.settings[n.dataset.setting]
@@ -878,11 +892,9 @@ async function lobby(el, r, seq, update = false) {
     (n) =>
       (n.onchange = guard(async () => {
         try {
-          await command('settings', {
-            settings: {
-              packs: $$('[data-pack]:checked', rules).map((x) => x.dataset.pack),
-              packNames: Object.fromEntries(list.map((p) => [p.id, p.name])),
-            },
+          await saveSettings(n, {
+            packs: $$('[data-pack]:checked', rules).map((x) => x.dataset.pack),
+            packNames: Object.fromEntries(list.map((p) => [p.id, p.name])),
           })
         } catch (error) {
           n.checked = room.settings.packs.includes(n.dataset.pack)
@@ -891,6 +903,7 @@ async function lobby(el, r, seq, update = false) {
       })),
   )
   async function sharePacks() {
+    await queue
     const ps = (await all('photos')).filter((p) => room.settings.packs.includes(p.pack))
     for (const p of ps) {
       const k = 'mpg-share:' + room.code + ':' + p.id,
@@ -911,6 +924,7 @@ async function lobby(el, r, seq, update = false) {
       const b = e.currentTarget
       b.disabled = true
       try {
+        await queue
         if (['custom', 'all'].includes(room.settings.source)) await sharePacks()
         await command('start', { pool: room.settings.source === 'custom' ? [] : await catalog() })
       } finally {
@@ -929,7 +943,7 @@ async function lobby(el, r, seq, update = false) {
         toast('Photo shared with this room')
       }),
     )
-    rules.append(add)
+    $('.lobby-share-slot', rules).append(add)
   }
   if (!r.photos.length) $('#shared', rules).replaceChildren()
   if (r.photos.length) {
