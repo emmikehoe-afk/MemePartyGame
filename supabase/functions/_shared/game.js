@@ -203,7 +203,7 @@ export function act(r, id, a, t = Date.now()) {
   p.seen = t
   elect(r, t)
   if (!r.paused && r.deadline && t >= r.deadline) advance(r, t)
-  if (!['join', 'sync', 'leave'].includes(op) && a.stamp !== stamp(r))
+  if (!['join', 'sync', 'leave', 'profile'].includes(op) && a.stamp !== stamp(r))
     throw new Error('Room changed. Try again.')
   if (r.paused)
     need(
