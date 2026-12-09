@@ -42,6 +42,6 @@ Run `node --test tests/*.test.js` for the dependency-free checks. See [test evid
 
 ### Playtest controls
 
-Use **Settings** to choose Light, Dark or System default, adjust music and effects independently, mute audio, or enable countdown warnings. Menu and gameplay music are original synthesized loops. Browser playback begins after interaction. Under **Player profile**, choose an animal or upload a photo and adjust its circular crop.
+Use **Settings** to choose Light, Dark or System default, adjust music and effects independently, mute audio, or enable countdown warnings. An original continuous soundtrack plays across the menu and every match phase. Browser playback begins after interaction. Under **Player profile**, choose an animal or upload a photo and adjust its circular crop.
 
-During captioning, **Shuffle Meme** draws another eligible template while your clock continues. The host controls the shuffle limit and time between reveals. After submitting, follow your friends’ progress on the waiting screen. Vote first, then award your gold **Meme Buddy** before the timer expires. Scroll inside a tall meme to inspect all its panels. Use **Previous** and **Next** in completed galleries.
+During captioning, **Shuffle Meme** draws another eligible template while your clock continues. The host controls the shuffle limit and time between reveals. After submitting, follow your friends’ progress on the waiting screen. Vote first, then award your gold **Meme Buddy** before the timer expires. Every meme fits its viewer. Use **Enlarge meme** for a closer look. Round results stack all submissions by meme score, including received Buddy points. Tied memes share a place. The host continues when ready, or can enable automatic progression.
