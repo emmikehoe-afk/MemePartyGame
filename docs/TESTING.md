@@ -42,3 +42,9 @@ To repeat the hosted privacy check, set `TEST_URL=https://emmikehoe-afk.github.i
 
 ## Still requires external validation
 An administrative cloud restore into a second fresh project and sustained free-tier load have not been rehearsed. Native iOS and Android keyboards, physical device performance, long background suspension and real wide-area packet loss remain unverified. Browser-emulated device sizes and request jitter cover only part of those conditions.
+
+## Playtest update
+
+The updated suite passed 22 Node tests, including shuffle permissions, full voting windows, private profile validation and pause/resume during intermission. HTTP matches with 2, 4, 8 and 30 independent identities completed two rounds each. Three independent Chromium contexts exercised draft-discard cancellation, shuffle limits and layouts, shared clocks, roster updates, actual Web Audio oscillator playback, scrollable tall media with caption alignment, downvotes, neutral votes and post-vote Buddy. The browser suite covered a desktop host and phone-sized guest in Chromium and WebKit, private animated GIFs, saved drafts, upvotes, 1,515-point Buddy scoring, gallery navigation and ZIP export. WebKit also exercised custom portrait removal, synchronization and fallback after reload.
+
+Studio and media checks passed for import, rotation, crop, duplicate, export, layout restoration, 21 live Imgflip layouts and animated playback. The Pages build loaded at its repository subpath. Phone tests used touch-enabled browser viewports. Physical iPhone audio output and native photo-picker behavior were not measured.
