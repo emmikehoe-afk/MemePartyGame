@@ -39,3 +39,9 @@ In Studio, **Export library** with **All packs** selected. Save the ZIP under `b
 
 ## Verification
 Run `node --test tests/*.test.js` for the dependency-free checks. See [test evidence](docs/TESTING.md), [rule decisions](docs/ARCHITECTURE.md) and the [implementation checklist](docs/CHECKLIST.md).
+
+### Playtest controls
+
+Use **Settings** to choose Light, Dark or System default, adjust music and effects independently, mute audio, or enable countdown warnings. Menu and gameplay music are original synthesized loops. Browser playback begins after interaction. Under **Player profile**, choose an animal or upload a photo and adjust its circular crop.
+
+During captioning, **Shuffle Meme** draws another eligible template while your clock continues. The host controls the shuffle limit and time between reveals. After submitting, follow your friends’ progress on the waiting screen. Vote first, then award your gold **Meme Buddy** before the timer expires. Scroll inside a tall meme to inspect all its panels. Use **Previous** and **Next** in completed galleries.
