@@ -22,6 +22,7 @@ export function recoverMembers(state, map, now = Date.now()) {
   state.banned = state.banned.map(id)
   state.roster = state.roster.map(id)
   state.assign = keys(state.assign)
+  if (state.shuffles) state.shuffles = keys(state.shuffles)
   for (const f of state.photos) f.owner = id(f.owner)
   for (const c of state.cards) {
     c.author = id(c.author)
@@ -37,7 +38,9 @@ export function recoverMembers(state, map, now = Date.now()) {
     ? Math.max(1000, state.deadline - (state.paused || state.updated))
     : 0
   state.updated = now
-  state.paused = ['caption', 'voting', 'results', 'countdown'].includes(state.phase) ? now : false
+  state.paused = ['caption', 'voting', 'intermission', 'results', 'countdown'].includes(state.phase)
+    ? now
+    : false
   state.deadline = remaining ? now + remaining : 0
   return state
 }
