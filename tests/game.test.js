@@ -202,7 +202,7 @@ test('ready gate, family text, disabled negative votes and no room cross-talk', 
   a.start()
   for (const id of a.r.roster)
     a.action(id, 'submit', { template: a.r.assign[id], boxes: [fresh('shit happens')] })
-  assert.match(a.r.cards[0].boxes[0].text, /•••/)
+  assert.equal(a.r.cards[0].boxes[0].text, 'shit happens')
   const c = a.r.cards[0],
     v = a.r.roster.find((id) => id !== c.author)
   assert.throws(() => a.action(v, 'vote', { card: c.id, value: -1 }))
@@ -275,4 +275,40 @@ test('player profile validation, membership and fallback', () => {
   assert.equal(r.players[1].name, 'Kit')
   assert.equal(r.players[1].portrait, '')
   assert.throws(() => action('stranger', 'profile', { name: 'Guest' }))
+})
+
+test('ranked reveal records freeze Buddy names and never publish secret ballots', () => {
+  const g = game(3),
+    { r, action } = g
+  g.start()
+  for (const id of r.roster)
+    action(id, 'submit', { template: r.assign[id], boxes: [fresh('shit happens <b>')] })
+  for (let i = 0; i < 3; i++) {
+    const c = r.cards[r.cursor],
+      voters = r.roster.filter((id) => id !== c.author)
+    assert.equal(project(r, voters[0]).card.creatorName, undefined)
+    for (const id of voters) {
+      action(id, 'vote', { card: c.id, value: 1 - i })
+      if (i === 0) action(id, 'buddy', { card: c.id })
+    }
+    g.tick(r.settings.voting * 1000)
+    if (r.phase === 'intermission') g.tick(r.settings.buffer * 1000)
+  }
+  const rows = project(r, 'p0').history[0].rows
+  assert.deepEqual(
+    rows.map((c) => c.cardScore),
+    [1020, 0, -1000],
+  )
+  assert.equal(r.deadline, 0)
+  assert.deepEqual(
+    rows[0].buddyNames,
+    r.roster
+      .filter((id) => id !== rows[0].author)
+      .map((id) => r.players.find((p) => p.id === id).name),
+  )
+  assert.deepEqual(rows[2].buddyNames, [])
+  for (const row of rows) {
+    assert.equal(row.votes, undefined)
+    assert.equal(row.boxes[0].text, 'shit happens <b>')
+  }
 })

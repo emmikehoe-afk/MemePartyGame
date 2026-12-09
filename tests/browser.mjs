@@ -120,13 +120,33 @@ try {
     await vote.locator('#up').waitFor({ state: 'hidden' })
   }
   await h.getByRole('heading', { name: 'Round results', exact: true }).waitFor()
+  await g.getByRole('heading', { name: 'Round results', exact: true }).waitFor()
+  for (const p of [h, g]) {
+    const cards = p.locator('.result-card')
+    assert.equal(await cards.count(), 2)
+    assert.equal(await p.locator('.result-card.winner:visible').count(), 2)
+    const names = await cards.locator('.result-byline strong').allTextContents()
+    const buddies = await cards.locator('.buddy-line span').allTextContents()
+    assert.deepEqual([...names].sort(), ['Guest Frog', 'Host Cat'])
+    assert.deepEqual(
+      buddies,
+      names.map((n) => (n === 'Guest Frog' ? 'Host Cat' : 'Guest Frog')),
+    )
+    assert.deepEqual(await cards.locator('.meme-score').allTextContents(), [
+      '1,010 points',
+      '1,010 points',
+    ])
+    assert.deepEqual(await cards.locator('.place').allTextContents(), ['#1', '#1'])
+    await overflow(p)
+  }
+  await g.screenshot({ path: output + '/round-results-phone.png' })
   await h.locator('#advance').click()
   await h.getByRole('heading', { name: 'Final gallery', exact: true }).waitFor()
   await g.getByRole('heading', { name: 'Final gallery', exact: true }).waitFor()
   assert.equal(await h.locator('.gallery article').count(), 2)
   assert.equal(await h.locator('.rank strong').first().innerText(), '1515 pts')
   await h.locator('#nextEntry').click()
-  assert.equal(await h.locator('.gallery article:visible').count(), 1)
+  assert.equal(await h.locator('.gallery article:visible').count(), 2)
   await h.locator('#prevEntry').click()
   const download = h.waitForEvent('download')
   await h.locator('#zip').click()

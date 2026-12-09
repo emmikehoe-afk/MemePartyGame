@@ -111,18 +111,19 @@ try {
   for (const p of pages) if (await p.locator('#up').count()) voters.push(p)
   assert.equal(voters.length, 2)
   const [first, second] = voters
-  const scrolled = await second.locator('#reveal').evaluate((el) => {
+  const contained = await second.locator('#reveal').evaluate((el) => {
     el.scrollTop = el.scrollHeight
     const stage = el.firstChild,
       canvas = stage.querySelector('canvas'),
       img = stage.querySelector('img')
     return (
-      el.scrollTop > 0 &&
+      el.scrollTop === 0 &&
+      el.scrollHeight <= el.clientHeight + 1 &&
       img.clientHeight === canvas.clientHeight &&
       img.clientWidth === canvas.clientWidth
     )
   })
-  assert.ok(scrolled)
+  assert.ok(contained)
   assert.equal(
     await second.locator('#down').evaluate((el) => getComputedStyle(el).backgroundColor),
     'rgb(255, 146, 143)',
@@ -132,6 +133,29 @@ try {
   await first.locator('#giveBuddy').click()
   await first.getByText('✓ Meme Buddy awarded').waitFor()
   await second.getByText('✓ Vote received.').waitFor()
+  for (const size of [
+    { width: 320, height: 568 },
+    { width: 667, height: 375 },
+    { width: 820, height: 1180 },
+  ]) {
+    await second.setViewportSize(size)
+    await second.evaluate(
+      () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))),
+    )
+    const fits = await second.evaluate(() => {
+      const stage = document.querySelector('#reveal .stage'),
+        dock = document.querySelector('.vote-dock'),
+        votes = [...document.querySelectorAll('.vote-buttons button')].map((b) =>
+          b.getBoundingClientRect(),
+        )
+      return (
+        stage.clientHeight + dock.offsetHeight < innerHeight &&
+        document.documentElement.scrollWidth <= innerWidth + 1 &&
+        votes.every((b, i) => !i || votes[i - 1].right <= b.left)
+      )
+    })
+    assert.ok(fits, 'Voting fits ' + size.width + ' × ' + size.height)
+  }
   const windowVotes = await cmd(first, 'view')
   assert.equal(windowVotes.card.choice, -1)
   assert.equal(windowVotes.card.myBuddy, true)
@@ -145,6 +169,19 @@ try {
   const next = await cmd(first, 'view')
   assert.equal(next.cursor, 1)
   assert.ok(next.deadline - next.now > 5000)
+  await first.locator('.enlarge').click()
+  await first.locator('.expanded-picture .stage').waitFor()
+  await first.locator('#closeDialog').click()
+  await first.getByRole('heading', { name: 'Round results', exact: true }).waitFor()
+  for (const p of pages) {
+    await p.locator('.gallery article').nth(2).waitFor()
+    const scores = (await p.locator('.meme-score').allTextContents()).map((s) =>
+      parseInt(s.replaceAll(',', ''), 10),
+    )
+    assert.deepEqual(scores, [0, 0, -490])
+    assert.deepEqual(await p.locator('.place').allTextContents(), ['#1', '#1', '#3'])
+    assert.equal(await p.locator('.buddy-line span').count(), 1)
+  }
   await first.locator('footer [data-nav=settings]').click()
   await first.locator('[data-pref=muteAll]').check()
   assert.equal(
