@@ -155,11 +155,14 @@ export function audioPrefs() {
   beat = 0
   const tick = () => {
     const tune = gameplay ? play : menu,
+      bar = Math.floor(beat / tune.length) % 4,
       index = beat++ % tune.length
-    if (tune[index]) note(hz(tune[index]), 0.36, 0, 0.13, musicBus, 'triangle')
+    const answer = [0, 0, -5, 0][bar]
+    if (tune[index]) note(hz(tune[index] + answer), 0.36, 0, 0.13, musicBus, 'triangle')
+    if (bar % 2 && index % 8 === 5) note(hz(tune[index - 1] || 72), 0.22, 0.12, 0.065, musicBus)
     if (!(index % 4))
       note(
-        hz((gameplay ? [48, 53, 51, 53] : [48, 43, 45, 43])[Math.floor(index / 8)]),
+        hz((gameplay ? [48, 53, 51, 53] : [48, 43, 45, 43])[Math.floor(index / 8)] + answer),
         0.62,
         0,
         0.16,

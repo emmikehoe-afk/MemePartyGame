@@ -123,7 +123,9 @@ function settingsUI() {
 function help() {
   modal(
     'How to play',
-    '<ol class="steps"><li><strong>Get everyone in a room.</strong>Create a game and share the invitation or six-character code.</li><li><strong>Write your caption.</strong>Type into the suggested boxes. Drag a box or open its style controls to adjust it.</li><li><strong>Vote on the reveal.</strong>Upvote, pick Meh, or downvote. After voting, award your Meme Buddy to one meme per round before its timer ends.</li><li><strong>See who scored.</strong>Unanimous upvotes earn 1,000 base points. Each Buddy adds 10 to a meme. Its giver collects half the meme’s score, even when negative.</li></ol><p>Same Meme shares one template. Topics adds a prompt. Relaxed skips points. Import family photos in Meme Studio, then enable their packs in the lobby.</p>',
+    '<ol class="steps"><li><strong>Get everyone in a room.</strong>Create a game and share the invitation or six-character code.</li><li><strong>Write your caption.</strong>Type into the suggested boxes. Drag a box or open its style controls to adjust it.</li><li><strong>Vote on the reveal.</strong>Upvote, pick Meh, or downvote. After voting, award your ' +
+      sticker('buddy') +
+      ' Meme Buddy to one meme per round before its timer ends.</li><li><strong>See who scored.</strong>Unanimous upvotes earn 1,000 base points. Each Buddy adds 10 to a meme. Its giver collects half the meme’s score, even when negative.</li></ol><p>Same Meme shares one template. Topics adds a prompt. Relaxed skips points. Import family photos in Meme Studio, then enable their packs in the lobby.</p>',
   )
 }
 function home() {
@@ -1184,7 +1186,9 @@ async function results(el, r, seq) {
           c.down +
           '<br>Base ' +
           c.base +
-          ' · Buddies received +' +
+          ' · ' +
+          sticker('buddy') +
+          ' Buddies received +' +
           c.received +
           ' · Buddy pick ' +
           c.bonus +
