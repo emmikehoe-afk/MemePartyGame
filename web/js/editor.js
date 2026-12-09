@@ -129,6 +129,10 @@ export function stage(t, url, boxes, edit = false) {
     m.muted = true
     m.loop = true
     m.playsInline = true
+    m.defaultMuted = true
+    m.setAttribute('muted', '')
+    m.setAttribute('playsinline', '')
+    m.addEventListener('canplay', () => m.play().catch(() => {}), { once: true })
   } else m.alt = t.name
   m.src = url
   el.append(m)
@@ -164,7 +168,15 @@ export async function editor(
   container,
   t,
   url,
-  { initial, onChange = () => {}, onSubmit, onBroken, label = 'Submit meme', extra = '' } = {},
+  {
+    initial,
+    onChange = () => {},
+    onSubmit,
+    onBroken,
+    label = 'Submit meme',
+    extra = '',
+    showSave = true,
+  } = {},
 ) {
   const base = await layout(t, url)
   let boxes = structuredClone(initial ?? base),
@@ -182,9 +194,11 @@ export async function editor(
   }
   container.innerHTML =
     '<div class="editor"><div class="preview"><div class="picture"></div>' +
+    (extra ? '<div class="meme-navigation">' + extra + '</div>' : '') +
     credit(t) +
-    '</div><div class="tools"><div class="sectionline"><h3>Captions</h3><button data-add>＋ Add</button></div><div class="caption-fields"></div><details><summary>Style &amp; position</summary><div class="styler"></div></details><div class="edit-actions"><button data-undo>Undo</button><button data-redo>Redo</button><button data-reset>Reset layout</button><button data-save>Save layout</button></div>' +
-    extra +
+    '</div><div class="tools"><div class="sectionline"><h3>Captions</h3><button data-add>＋ Add</button></div><div class="caption-fields"></div><details><summary>Style &amp; position</summary><div class="styler"></div></details><div class="edit-actions"><button data-undo>Undo</button><button data-redo>Redo</button><button data-reset>Reset layout</button>' +
+    (showSave ? '<button data-save>Save layout</button>' : '') +
+    '</div>' +
     '<button class="primary wide submit">' +
     esc(label) +
     '</button></div></div>'
@@ -389,10 +403,11 @@ export async function editor(
     render()
     changed()
   }
-  $('[data-save]', container).onclick = guard(async () => {
-    await put('layouts', { id: t.localId || t.id, boxes: boxes.map((b) => ({ ...b, text: '' })) })
-    toast('Default layout saved on this device')
-  })
+  if ($('[data-save]', container))
+    $('[data-save]', container).onclick = guard(async () => {
+      await put('layouts', { id: t.localId || t.id, boxes: boxes.map((b) => ({ ...b, text: '' })) })
+      toast('Default layout saved on this device')
+    })
   $('.submit', container).onclick = guard(async () => {
     const button = $('.submit', container)
     button.disabled = true

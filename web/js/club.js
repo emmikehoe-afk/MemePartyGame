@@ -1,6 +1,6 @@
 import { $, $$, esc, prefs, savePrefs, audioPrefs, ping, modal, guard } from './common.js'
 
-import { photoInput, photoHelp } from './photo-input.js'
+import { photoInput } from './photo-input.js'
 import { detect } from './library.js'
 // Inked mitten stickers and animal faces use the same palette as the club avatars.
 export function sticker(kind) {
@@ -50,7 +50,6 @@ export function cropTools(el, initial) {
     serial = 0
   el.innerHTML =
     '<label>Upload Profile Picture<input type="file" accept="image/*"></label>' +
-    photoHelp +
     '<div class="crop-tools"><canvas width="96" height="96" aria-label="Circular crop preview"></canvas><div class="sliders"></div></div><button type="button" class="remove-portrait">Remove picture</button>'
   const canvas = $('canvas', el),
     ctx = canvas.getContext('2d'),
@@ -126,9 +125,7 @@ export function cropTools(el, initial) {
       sliders.forEach((s, i) => (s.value = i ? 50 : 0))
       paint()
     } catch {
-      throw Error(
-        'This device could not open that photo. Export a JPEG from Photos, or choose a PNG, WebP or GIF.',
-      )
+      throw Error('This device could not open that photo. Choose a JPEG, PNG, WebP or GIF.')
     } finally {
       if (url) URL.revokeObjectURL(url)
       if (save && serial === attempt) save.disabled = false

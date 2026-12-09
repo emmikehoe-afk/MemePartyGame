@@ -35,7 +35,6 @@ export const prefs = Object.assign(
     avatar: 0,
     sound: true,
     music: true,
-    gameplayMusic: false,
     musicVolume: 0.22,
     muteAll: false,
     warnings: true,
@@ -84,24 +83,7 @@ export function download(blob, name) {
   a.click()
   setTimeout(() => URL.revokeObjectURL(u), 30000)
 }
-let ac,
-  musicBus,
-  duckBus,
-  scheduler,
-  nextBeat = 0,
-  beat = 0
-// Eight bars of original swung eighth notes. A plucked lead answers the bass on the offbeat.
-const hook = [
-  [76, 0, 79, 81, 0, 79, 76, 72],
-  [74, 0, 77, 0, 81, 79, 0, 74],
-  [76, 79, 0, 84, 83, 0, 79, 76],
-  [74, 0, 71, 74, 0, 67, 0, 71],
-  [76, 0, 79, 81, 0, 84, 83, 79],
-  [77, 74, 0, 77, 81, 0, 79, 77],
-  [76, 0, 72, 76, 79, 0, 74, 71],
-  [74, 0, 71, 67, 0, 71, 74, 0],
-]
-const roots = [48, 50, 45, 43, 48, 50, 48, 43]
+let ac, musicBus, duckBus, soundtrack, loadingTheme
 const hz = (midi) => 440 * 2 ** ((midi - 69) / 12)
 function note(freq, duration, delay, gain, dest, wave = 'sine') {
   if (!ac || ac.state !== 'running' || !gain) return
@@ -160,46 +142,29 @@ export function clockCue(phase, seconds) {
     if (strong) note(freq * 1.5, 0.1, 0.09, 0.18 * volume, ac.destination)
   }
 }
-function schedule() {
-  if (ac.state !== 'running') return
-  const now = ac.currentTime,
-    step = 60 / 126 / 2
-  if (nextBeat < now) nextBeat = now + 0.015
-  while (nextBeat < now + 0.16) {
-    const bar = Math.floor(beat / 8) % 8,
-      i = beat % 8,
-      root = roots[bar],
-      delay = nextBeat - now + (i % 2 ? 0.026 : 0)
-    const melody = hook[bar][i]
-    if (melody) note(hz(melody), i === 0 ? 0.34 : 0.22, delay, 0.18, musicBus, 'triangle')
-    if (i === 0 || i === 3 || i === 6)
-      note(hz(root + (i === 3 ? 7 : 0)), 0.29, delay, 0.21, musicBus)
-    if (i === 2 || i === 6) {
-      note(hz(root + 12), 0.12, delay, 0.055, musicBus, 'triangle')
-      note(hz(root + 19), 0.14, delay, 0.052, musicBus, 'triangle')
-    }
-    if (i === 0 || i === 4) note(77, 0.075, delay, 0.11, musicBus)
-    if (i % 2) note(i === 7 ? 1780 : 1320, 0.042, delay, 0.035, musicBus, 'triangle')
-    beat++
-    nextBeat += step
-  }
+async function startTheme() {
+  const response = await fetch(new URL('../art/club-after-hours.m4a', import.meta.url))
+  if (!response.ok) throw Error('Soundtrack could not load')
+  const buffer = await ac.decodeAudioData(await response.arrayBuffer())
+  soundtrack = ac.createBufferSource()
+  soundtrack.buffer = buffer
+  soundtrack.loop = true
+  soundtrack.connect(musicBus)
+  soundtrack.start()
 }
 export function audioPrefs() {
   const enable = $('#enableAudio')
   if (enable)
     enable.hidden = !!(ac?.state === 'running' || prefs.muteAll || (!prefs.music && !prefs.sound))
   if (!ac) return
-  const active = !document.hidden && ac.state === 'running' && prefs.music && !prefs.muteAll
+  const active = !document.hidden && prefs.music && !prefs.muteAll
   musicBus.gain.setTargetAtTime(active ? prefs.musicVolume : 0, ac.currentTime, 0.035)
-  if (active && !scheduler) {
-    nextBeat = ac.currentTime + 0.015
-    schedule()
-    scheduler = setInterval(schedule, 70)
-  }
-  if (!active && scheduler) {
-    clearInterval(scheduler)
-    scheduler = null
-  }
+  if (active && ac.state === 'running' && !soundtrack && !loadingTheme)
+    loadingTheme = startTheme()
+      .catch((error) => console.warn(error.message))
+      .finally(() => {
+        loadingTheme = null
+      })
 }
 function unlock() {
   const Audio = window.AudioContext || window.webkitAudioContext

@@ -85,7 +85,7 @@ export async function transform(blob, { turn = 0, crop = 1, cx = 0.5, cy = 0.5 }
     im = await decoded(new Blob([blob], { type })).catch((error) => {
       if (type === 'image/heif')
         throw Error(
-          'This browser cannot decode this HEIC/HEIF photo. Export it as JPEG from Apple Photos.',
+          'This browser cannot decode this HEIC/HEIF photo. Choose a JPEG, PNG, WebP or GIF.',
         )
       throw error
     })

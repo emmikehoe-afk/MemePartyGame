@@ -9,7 +9,7 @@ import {
   exportLibrary,
   restoreLibrary,
 } from './library.js'
-import { photoInput, photoHelp } from './photo-input.js'
+import { photoInput } from './photo-input.js'
 import { layoutRecord } from './layout-file.js'
 import { catalog } from './api.js'
 import { editor, layout, credit } from './editor.js'
@@ -87,9 +87,7 @@ export async function choosePhoto(callback, { allowUpload = true } = {}) {
         .join('') +
       '</div>' +
       (!list.length ? '<p>Your photo library is empty.</p>' : '') +
-      (allowUpload
-        ? '<label class="photo-upload">Upload photo<input type="file"></label>' + photoHelp
-        : ''),
+      (allowUpload ? '<label class="photo-upload">Upload photo<input type="file"></label>' : ''),
     (d) => {
       $$('[data-p]', d).forEach(
         (b) =>
@@ -177,7 +175,6 @@ export async function studio(root, mode = 'studio', filters = {}) {
     '</p></div><label class="photo-upload" id="import">' +
     icon('upload') +
     ' Upload photos<input id="files" type="file" multiple></label></div>' +
-    photoHelp +
     '<section class="panel"><div class="toolbar"><label>Pack<select id="pack"><option value="">All packs</option>' +
     packOptions(ps, lastPack) +
     '</select></label><button id="newpack">＋ New pack</button><label>Search<input type="search" id="search" placeholder="Photo name"></label><label>Sort<select id="sort"><option value="new">Newest</option><option value="name">Name</option><option value="old">Oldest</option></select></label><label class="check"><input type="checkbox" id="favorites"> Favorites</label></div><div class="pack-row"></div><div id="grid" class="photo-grid"></div><p class="small" id="usage"></p><div class="toolbar"><button id="batch">Delete selected</button><button id="backup">Export ' +

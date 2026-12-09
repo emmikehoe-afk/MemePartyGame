@@ -56,7 +56,7 @@ const invitation = async () => {
   }
   return u.href
 }
-const draftKey = () => ['mpg-draft', room.code, room.match, room.round, room.me].join(':')
+const draftKey = (r = room) => ['mpg-draft', r.code, r.match, r.round, r.me].join(':')
 function setProfile() {
   savePrefs()
   $('#profile').innerHTML = avatar(prefs) + '<span>' + esc(prefs.name || 'Your player') + '</span>'
@@ -123,7 +123,7 @@ function settingsUI() {
 function help() {
   modal(
     'How to play',
-    '<ol class="steps"><li><strong>Get everyone in a room.</strong>Create a game and share the invitation or six-character code.</li><li><strong>Write your caption.</strong>Type into the suggested boxes. Drag a box or open its style controls to adjust it.</li><li><strong>Vote on the reveal.</strong>Upvote, pick Meh, or downvote. After voting, award your ' +
+    '<ol class="steps"><li><strong>Get everyone in a room.</strong>Create a game and share the invitation or six-character code.</li><li><strong>Write your caption.</strong>Type into the suggested boxes. Drag a box or open its style controls to adjust it.</li><li><strong>Vote on the reveal.</strong>Upvote, pick Meh, or downvote. Award your ' +
       sticker('buddy') +
       ' Meme Buddy to one meme per round before its timer ends.</li><li><strong>See who scored.</strong>Unanimous upvotes earn 1,000 base points. Each Buddy adds 10 to a meme. Its giver collects half the meme’s score, even when negative.</li></ol><p>Same Meme shares one template. Topics adds a prompt. Relaxed skips points. Import family photos in Meme Studio, then enable their packs in the lobby.</p>',
   )
@@ -304,8 +304,7 @@ async function accept(r, force = false, notification = false) {
   }
   if (old?.stamp !== r.stamp) {
     editingLocked = false
-    if (old?.phase === 'caption')
-      sessionStorage.removeItem(['mpg-draft', old.code, old.match, old.round, old.me].join(':'))
+    if (old?.phase === 'caption') sessionStorage.removeItem(draftKey(old))
     if (
       old?.deadline &&
       !old.paused &&
@@ -318,7 +317,8 @@ async function accept(r, force = false, notification = false) {
     else if (r.phase === 'final') ping(true)
   }
   await drawRoom(force)
-  if (notification) return
+  if (old && old.stamp !== r.stamp && old.phase !== r.phase) window.scrollTo(0, 0)
+  if (notification && old?.deadline === r.deadline && old?.stamp === r.stamp) return
   clearTimeout(timer)
   const remaining = r.deadline && !r.paused ? r.deadline - r.now : Infinity
   timer = setTimeout(
@@ -327,8 +327,8 @@ async function accept(r, force = false, notification = false) {
       150,
       Math.min(
         remaining + 75,
-        !cloud.url && ['caption', 'lobby'].includes(r.phase)
-          ? 1100 + Math.random() * 250
+        !cloud.url && ['caption', 'lobby', 'voting'].includes(r.phase)
+          ? 850 + Math.random() * 200
           : 4000 + Math.random() * 1200,
       ),
     ),
@@ -355,7 +355,19 @@ function countdown() {
     Date.now() + offset - room.deadline < 1200
   )
     warn(room, seconds)
-  if (n) n.textContent = room.paused ? 'Paused' : room.deadline ? seconds + 's' : 'Untimed'
+  if (n) {
+    const next =
+      room.settings.mode !== 'relaxed' && room.round >= room.settings.rounds
+        ? 'Final results'
+        : 'Next round'
+    n.textContent = room.paused
+      ? 'Paused'
+      : room.phase === 'results'
+        ? next + ' in ' + seconds + 's'
+        : room.deadline
+          ? seconds + 's'
+          : 'Untimed'
+  }
   const ballotTime = $('#voteTime')
   if (ballotTime && n) ballotTime.textContent = n.textContent
 }
@@ -364,10 +376,12 @@ const keyFor = (r) =>
   JSON.stringify([
     r.stamp,
     r.assignment?.id,
+    r.hasPrevious,
+    r.shuffles,
     r.card?.template?.id,
     r.history.map((h) => h.rows.map((c) => c.template?.id)),
     r.host,
-    r.paused,
+    r.phase === 'results' ? false : r.paused,
     r.submitted,
     editingLocked,
     r.phase === 'lobby' && [r.settings, r.photos, r.players],
@@ -379,11 +393,17 @@ async function drawRoom(force = false) {
   const r = room,
     key = keyFor(r)
   if (!force && version === key) {
+    if (r.phase === 'results' && $('#pause'))
+      $('#pause').textContent = r.paused ? 'Resume' : 'Pause game'
     if (r.phase === 'voting' && !r.paused && $('#ballot') && r.settings.mode !== 'relaxed')
       ballot($('#ballot'), r)
     return
   }
   version = key
+  if (!force && r.phase === 'lobby' && $('#roomSettings')) {
+    $('.chips .pill', root).textContent = modeNames[r.settings.mode]
+    return lobby($('#game'), r, ++ticket, true)
+  }
   ballotObserver?.disconnect()
   measureBallot = null
   const seq = ++ticket
@@ -400,9 +420,10 @@ async function drawRoom(force = false) {
     final: 'Final gallery',
   }[r.phase]
   root.innerHTML =
-    '<div class="page-title"><div><div class="chips"><span class="pill">' +
-    esc(modeNames[r.settings.mode]) +
-    '</span>' +
+    '<div class="page-title"><div><div class="chips">' +
+    (r.phase === 'lobby'
+      ? '<span class="pill">' + esc(modeNames[r.settings.mode]) + '</span>'
+      : '') +
     (r.round
       ? '<span class="pill">Round ' +
         r.round +
@@ -416,6 +437,12 @@ async function drawRoom(force = false) {
       ? '<span class="timer" id="time"></span>'
       : '') +
     '</div><div id="game"></div><div class="room-actions" style="margin-top:18px"></div>'
+  if (r.history.length && r.phase !== 'final') {
+    const historyButton = document.createElement('button')
+    historyButton.textContent = 'Round history'
+    historyButton.onclick = () => roundHistory()
+    $('.page-title').append(historyButton)
+  }
   countdown()
   const game = $('#game'),
     actions = $('.room-actions')
@@ -463,7 +490,7 @@ async function drawRoom(force = false) {
       )
     actions.append(shared)
   }
-  if (r.paused) {
+  if (r.paused && r.phase !== 'results') {
     game.innerHTML =
       '<section class="panel wait"><h2>Game paused</h2><p>The host can resume the round.</p></section>'
     return
@@ -563,11 +590,12 @@ async function drawRoom(force = false) {
   if (r.phase === 'voting') return voting(game, r, seq)
   return results(game, r, seq)
 }
-async function lobby(el, r, seq) {
+async function lobby(el, r, seq, update = false) {
   const own = mine(),
     s = { buffer: 3, shuffle: true, shuffleLimit: 0, ...r.settings }
-  el.innerHTML =
-    '<div class="lobby-grid"><section class="panel"><h3>Room code</h3><div class="roomcode">' +
+  const fresh = document.createElement('div')
+  fresh.innerHTML =
+    '<div class="lobby-grid"><section class="panel lobby-players"><h3>Room code</h3><div class="roomcode">' +
     esc(r.code) +
     '</div>' +
     button('invite', icon('copy') + ' Copy invite link') +
@@ -602,6 +630,12 @@ async function lobby(el, r, seq) {
         )
       : '') +
     '</section><section class="panel"><h2>Game settings</h2><div id="roomSettings"></div></section></div>'
+  if (!update) el.replaceChildren(...fresh.children)
+  else {
+    const players = $('.lobby-players', el),
+      next = $('.lobby-players', fresh)
+    if (players.innerHTML !== next.innerHTML) players.replaceChildren(...next.children)
+  }
   $('#invite').onclick = guard(async () => {
     const link = await invitation()
     try {
@@ -671,8 +705,9 @@ async function lobby(el, r, seq) {
     '> ' +
     n +
     '</label>'
-  const rules = $('#roomSettings', el)
-  rules.innerHTML =
+  const rules = $('#roomSettings', el),
+    nextRules = document.createElement('div')
+  nextRules.innerHTML =
     '<fieldset ' +
     (!own ? 'disabled' : '') +
     ' style="border:0;margin:15px 0 0;padding:0"><div class="settings-grid">' +
@@ -696,7 +731,6 @@ async function lobby(el, r, seq) {
     num('results', 'Results seconds', 3, 120) +
     num('gif', 'GIF percentage', 0, 100) +
     [
-      ['auto', 'Automatic next round'],
       ['early', 'Finish captioning when everyone submits'],
       ['late', 'Allow late joins'],
       ['ready', 'Require ready status'],
@@ -711,12 +745,13 @@ async function lobby(el, r, seq) {
     ]
       .map((x) => check(...x))
       .join('') +
-    '</div></details>' +
+    '</div></details><div data-rule-section="topics">' +
     (s.mode === 'topics'
       ? '<label>Custom topics (one per line)<textarea data-setting="topics">' +
         esc(s.topics) +
         '</textarea></label>'
       : '') +
+    '</div><div data-rule-section="packs">' +
     (['all', 'custom'].includes(s.source)
       ? '<h3>Enabled meme packs</h3>' +
         list
@@ -735,6 +770,7 @@ async function lobby(el, r, seq) {
           ? '<p>Import photos in Meme Studio before starting a custom-only game.</p>'
           : '')
       : '') +
+    '</div><div data-rule-section="fixed">' +
     (s.mode === 'same'
       ? select(
           'fixed',
@@ -753,14 +789,66 @@ async function lobby(el, r, seq) {
           ]),
         )
       : '') +
-    '</fieldset>' +
+    '</div></fieldset><div data-rule-section="start">' +
     (own
       ? '<div class="room-actions">' +
         (['all', 'custom'].includes(s.source) ? button('sharePacks', 'Share enabled packs') : '') +
         button('start', icon('play') + ' Start game', 'primary wide') +
         '</div>'
       : '<p>Waiting for the host to start.</p>') +
-    '<div id="shared"></div>'
+    '</div><div id="shared"></div>'
+  if (!update) rules.replaceChildren(...nextRules.children)
+  else {
+    $('fieldset', rules).disabled = !own
+    for (const from of $$('[data-rule-section]', nextRules)) {
+      const to = $('[data-rule-section="' + from.dataset.ruleSection + '"]', rules)
+      if (from.dataset.ruleSection === 'fixed' && $('select', to) && $('select', from)) {
+        const options = $('select', from)
+        if (
+          $$('option', $('select', to))
+            .map((n) => n.value + ':' + n.text)
+            .join() !==
+          $$('option', options)
+            .map((n) => n.value + ':' + n.text)
+            .join()
+        ) {
+          $('select', to).replaceChildren(...options.children)
+        }
+      } else if (
+        from.dataset.ruleSection === 'topics' &&
+        $('textarea', to) &&
+        $('textarea', from)
+      ) {
+        // Reconcile below without replacing the textarea.
+      } else if (
+        from.dataset.ruleSection === 'packs' &&
+        $$('[data-pack]', to)
+          .map((n) => n.dataset.pack)
+          .join() ===
+          $$('[data-pack]', from)
+            .map((n) => n.dataset.pack)
+            .join() &&
+        !!to.innerHTML === !!from.innerHTML
+      ) {
+        for (const n of $$('[data-pack]', to)) n.checked = s.packs.includes(n.dataset.pack)
+      } else if (to.innerHTML !== from.innerHTML) to.replaceChildren(...from.children)
+    }
+    for (const n of $$('[data-setting]', rules)) {
+      const k = n.dataset.setting
+      if (n.type === 'checkbox') n.checked = !!s[k]
+      else if (
+        n !== document.activeElement ||
+        n.dataset.saved === n.value ||
+        n.tagName === 'SELECT'
+      )
+        n.value = s[k]
+      if (k === 'caption') {
+        n.min = s.mode === 'relaxed' ? 0 : 10
+        n.previousSibling.textContent =
+          'Caption seconds' + (s.mode === 'relaxed' ? ' (0 = untimed)' : '')
+      }
+    }
+  }
   $('#moreRules').ontoggle = (e) =>
     sessionStorage.setItem('mpg-rules-open', e.target.open ? '1' : '0')
   $$('[data-setting]', rules).forEach(
@@ -770,8 +858,7 @@ async function lobby(el, r, seq) {
           n.reportValidity()
           return
         }
-        const field = n.closest('fieldset')
-        field.disabled = true
+        n.dataset.saved = n.value
         try {
           await command('settings', {
             settings: {
@@ -779,16 +866,16 @@ async function lobby(el, r, seq) {
                 n.type === 'checkbox' ? n.checked : n.type === 'number' ? Number(n.value) : n.value,
             },
           })
-        } finally {
-          field.disabled = false
+        } catch (error) {
+          if (n.type === 'checkbox') n.checked = !!room.settings[n.dataset.setting]
+          else n.value = room.settings[n.dataset.setting]
+          throw error
         }
       })),
   )
   $$('[data-pack]', rules).forEach(
     (n) =>
       (n.onchange = guard(async () => {
-        const field = n.closest('fieldset')
-        field.disabled = true
         try {
           await command('settings', {
             settings: {
@@ -796,8 +883,9 @@ async function lobby(el, r, seq) {
               packNames: Object.fromEntries(list.map((p) => [p.id, p.name])),
             },
           })
-        } finally {
-          field.disabled = false
+        } catch (error) {
+          n.checked = room.settings.packs.includes(n.dataset.pack)
+          throw error
         }
       })),
   )
@@ -828,8 +916,10 @@ async function lobby(el, r, seq) {
         b.disabled = false
       }
     })
-  if (s.uploads) {
+  if (!s.uploads) $('#lobbyShare', rules)?.remove()
+  if (s.uploads && !$('#lobbyShare', rules)) {
     const add = document.createElement('button')
+    add.id = 'lobbyShare'
     add.textContent = 'Share one of my photos'
     add.onclick = guard(() =>
       choosePhoto(async (p) => {
@@ -840,6 +930,7 @@ async function lobby(el, r, seq) {
     )
     rules.append(add)
   }
+  if (!r.photos.length) $('#shared', rules).replaceChildren()
   if (r.photos.length) {
     $('#shared').innerHTML =
       '<details><summary>Shared photos (' +
@@ -867,11 +958,24 @@ async function lobby(el, r, seq) {
   }
 }
 async function caption(el, r, seq) {
-  let draft
+  const key = draftKey(r)
+  let saved
   try {
-    draft = JSON.parse(sessionStorage.getItem(draftKey()))
+    saved = JSON.parse(sessionStorage.getItem(key))
   } catch {}
-  let t = (draft?.template && r.photos.find((p) => p.id === draft.template)) || r.assignment
+  const drafts = saved?.drafts || (saved?.template ? { [saved.template]: saved.boxes } : {})
+  let ownPhoto = saved?.custom ?? saved?.template
+  let t =
+    (r.settings.replace &&
+      r.settings.mode !== 'same' &&
+      r.photos.find((p) => p.mine && p.id === ownPhoto)) ||
+    r.assignment
+  const saveDrafts = () => sessionStorage.setItem(key, JSON.stringify({ custom: ownPhoto, drafts }))
+  const switchPhoto = async (photo, custom = null) => {
+    ownPhoto = custom
+    saveDrafts()
+    await launch(photo)
+  }
   if (!t) {
     el.innerHTML = '<section class="panel">The assigned photo was removed.</section>'
     return
@@ -880,26 +984,35 @@ async function caption(el, r, seq) {
     '<section class="panel"><div class="sectionline"><h2>' +
     esc(r.topic || t.name) +
     '</h2></div><div id="editArea" style="margin-top:14px"></div></section>'
-  const launch = async (t, initial) => {
+  const launch = async (t) => {
     const src = await mediaURL(t, r.code)
     if (seq !== ticket) return
+    const navigation = r.settings.shuffle && r.settings.mode !== 'same' && !r.submitted
     const canShuffle =
-      r.settings.shuffle &&
-      r.settings.mode !== 'same' &&
-      !r.submitted &&
-      (!r.settings.shuffleLimit || r.shuffles < r.settings.shuffleLimit)
+      navigation && (!r.settings.shuffleLimit || r.shuffles < r.settings.shuffleLimit)
+    $('h2', el).textContent = r.topic || t.name
     const extra =
-      (canShuffle ? button('shuffleMeme', 'Shuffle Meme') : '') +
+      (navigation
+        ? '<button id="previousMeme" ' +
+          (r.hasPrevious ? '' : 'disabled') +
+          '>← Previous Meme</button><button id="shuffleMeme" ' +
+          (canShuffle ? '' : 'disabled') +
+          '>Shuffle Meme</button>'
+        : '') +
       (r.settings.replace && r.settings.mode !== 'same' ? button('usePhoto', 'Use my photo') : '')
-    const save = (boxes) =>
-      sessionStorage.setItem(draftKey(), JSON.stringify({ template: t.id, boxes }))
+    const save = (boxes) => {
+      drafts[t.id] = boxes
+      saveDrafts()
+    }
     await editor($('#editArea', el), t, src, {
-      initial,
+      initial: drafts[t.id],
       extra,
+      showSave: false,
       onBroken:
         r.settings.mode !== 'same' || mine()
           ? async () => {
-              sessionStorage.removeItem(draftKey())
+              ownPhoto = null
+              saveDrafts()
               await command('fallback')
             }
           : undefined,
@@ -910,28 +1023,28 @@ async function caption(el, r, seq) {
         await command('submit', { template: t.id, boxes })
       },
     })
-    if ($('#shuffleMeme', el))
-      $('#shuffleMeme', el).onclick = guard(async (e) => {
-        const b = e.currentTarget,
-          key = draftKey(),
-          saved = sessionStorage.getItem(key)
-        if (
-          saved &&
-          JSON.parse(saved).boxes?.some((box) => box.text?.trim()) &&
-          !confirm('Discard these captions and shuffle to a different meme?')
-        )
-          return
+    for (const [id, op] of [
+      ['shuffleMeme', 'shuffle'],
+      ['previousMeme', 'previous'],
+    ]) {
+      const b = $('#' + id, el)
+      if (!b || b.disabled) continue
+      b.onclick = guard(async () => {
+        const old = ownPhoto
         b.disabled = true
-        sessionStorage.removeItem(key)
+        ownPhoto = null
+        saveDrafts()
         try {
-          await command('shuffle', { from: r.assignment.id })
+          await command(op, { from: r.assignment.id })
         } catch (error) {
-          if (saved) sessionStorage.setItem(key, saved)
+          ownPhoto = old
+          saveDrafts()
           throw error
         } finally {
-          b.disabled = false
+          if (b.isConnected) b.disabled = false
         }
       })
+    }
     if ($('#usePhoto', el))
       $('#usePhoto', el).onclick = guard(async () => {
         const existing = room.photos.filter((p) => p.mine && p.id !== t.id)
@@ -942,8 +1055,7 @@ async function caption(el, r, seq) {
                 out = await command('photo', { photo: a.photo }, p.game)
               const chosen = out.photos.at(-1)
               if (seq === ticket) {
-                await launch(chosen)
-                sessionStorage.setItem(draftKey(), JSON.stringify({ template: chosen.id }))
+                await switchPhoto(chosen, chosen.id)
               }
             },
             { allowUpload: r.settings.uploads },
@@ -960,21 +1072,19 @@ async function caption(el, r, seq) {
               (p) =>
                 ($('#pick-' + p.id, d).onclick = guard(async () => {
                   d.close()
-                  sessionStorage.setItem(draftKey(), JSON.stringify({ template: p.id }))
-                  await launch(p)
+                  await switchPhoto(p, p.id)
                 })),
             )
             if ($('#pickNew', d)) $('#pickNew', d).onclick = guard(pick)
             $('#assigned', d).onclick = guard(async () => {
               d.close()
-              sessionStorage.removeItem(draftKey())
-              await launch(r.assignment)
+              await switchPhoto(r.assignment)
             })
           },
         )
       })
   }
-  await launch(t, draft?.boxes)
+  await launch(t)
 }
 let ballotObserver, measureBallot
 const queueBallotSize = () => requestAnimationFrame(() => measureBallot?.())
@@ -1085,7 +1195,7 @@ function ballot(box, r) {
       '</div><p role="status" class="vote-status">' +
       (c.voted ? '✓ Vote received.' : 'Choose your vote.') +
       '</p>' +
-      (r.settings.buddy && c.voted
+      (r.settings.buddy
         ? '<button id="giveBuddy" class="buddy-button ' +
           (c.myBuddy ? 'awarded' : '') +
           '" ' +
@@ -1121,9 +1231,32 @@ function ballot(box, r) {
   if (c.progress !== null)
     box.insertAdjacentHTML('beforeend', '<small>' + c.progress + ' votes received</small>')
 }
-async function results(el, r, seq) {
-  const final = r.phase === 'final',
-    rounds = final ? r.history : r.history.slice(-1),
+function roundHistory() {
+  const snapshot = room
+  modal(
+    'Round history',
+    '<label>Round<select id="pastRound">' +
+      snapshot.history
+        .map((h) => '<option value="' + h.round + '">Round ' + h.round + '</option>')
+        .join('') +
+      '</select></label><div id="pastResults"></div>',
+    (d) => {
+      const select = $('#pastRound', d),
+        content = $('#pastResults', d)
+      select.value = snapshot.history.at(-1).round
+      const show = () => results(content, snapshot, ticket, Number(select.value))
+      select.onchange = show
+      show()
+    },
+  )
+}
+async function results(el, r, seq, archivedRound) {
+  const final = r.phase === 'final' && !archivedRound,
+    rounds = archivedRound
+      ? r.history.filter((h) => h.round === archivedRound)
+      : final
+        ? r.history
+        : r.history.slice(-1),
     rows = rounds.flatMap((h) =>
       h.rows.map((c) => ({ ...c, round: h.round, bonus: h.bonuses[c.author] || 0 })),
     )
@@ -1136,8 +1269,48 @@ async function results(el, r, seq) {
           .filter((p) => p.id in (last?.earned || {}))
           .sort((a, b) => last.earned[b.id] - last.earned[a.id])
   const points = (p) => (final ? p.score : last.earned[p.id])
+  rank.sort(
+    (a, b) =>
+      points(b) - points(a) || a.name.localeCompare(b.name, 'en') || a.id.localeCompare(b.id),
+  )
   const leaders = rank.filter((p) => points(p) === points(rank[0]))
   const top = leaders.map((p) => p.name).join(' & ')
+  const placeFor = (p) => 1 + rank.findIndex((other) => points(other) === points(p))
+  const scoreFor = (p) => points(p).toLocaleString('en-US') + ' <span>points</span>'
+  function podiumEntry(p, index) {
+    return (
+      '<article class="podium-player podium-' +
+      (index + 1) +
+      '"><b class="podium-place">#' +
+      placeFor(p) +
+      '</b>' +
+      avatar(p) +
+      '<b class="podium-name">' +
+      esc(p.name) +
+      '</b><strong class="podium-score">' +
+      scoreFor(p) +
+      '</strong></article>'
+    )
+  }
+  const podium = rank.length
+    ? '<div class="podium">' + rank.slice(0, 3).map(podiumEntry).join('') + '</div>'
+    : ''
+  const remaining = rank
+    .slice(3)
+    .map(
+      (p) =>
+        '<div class="rank"><b>' +
+        placeFor(p) +
+        '</b>' +
+        avatar(p) +
+        '<div class="rank-byline"><span>' +
+        esc(p.name) +
+        '</span><strong>' +
+        scoreFor(p) +
+        '</strong></div></div>',
+    )
+    .join('')
+
   el.innerHTML =
     '<section class="panel celebrate"><h2>' +
     esc(
@@ -1148,24 +1321,7 @@ async function results(el, r, seq) {
           : 'No entries this round',
     ) +
     '</h2>' +
-    (!relaxed
-      ? '<div>' +
-        rank
-          .map(
-            (p) =>
-              '<div class="rank"><b>' +
-              String(1 + rank.findIndex((other) => points(other) === points(p))) +
-              '</b>' +
-              avatar(p) +
-              '<span>' +
-              esc(p.name) +
-              '</span><strong>' +
-              points(p) +
-              ' pts</strong></div>',
-          )
-          .join('') +
-        '</div>'
-      : '') +
+    (!relaxed ? podium + remaining : '') +
     (!final && !relaxed
       ? '<p>Overall · ' + sorted.map((p) => esc(p.name) + ' ' + p.score).join(' · ') + '</p>'
       : '') +
@@ -1174,13 +1330,17 @@ async function results(el, r, seq) {
     '</h2>' +
     (rows.length ? button('zip', 'Download gallery ZIP') : '<p>No memes were submitted.</p>') +
     '</div><div class="gallery" style="margin-top:14px"></div></section><div class="room-actions" style="margin-top:15px">' +
-    (mine()
-      ? final
-        ? button('replay', 'Play again', 'primary') + button('toLobby', 'Return to lobby')
-        : button('advance', 'Continue', 'primary')
+    (mine() && final
+      ? button('replay', 'Play again', 'primary') + button('toLobby', 'Return to lobby')
       : '') +
     '</div>'
-  if (final && !relaxed && prefs.motion && !matchMedia('(prefers-reduced-motion: reduce)').matches)
+  if (
+    !archivedRound &&
+    !relaxed &&
+    rank.length &&
+    prefs.motion &&
+    !matchMedia('(prefers-reduced-motion: reduce)').matches
+  )
     for (let i = 0; i < 28; i++) {
       const n = document.createElement('i')
       n.className = 'confetti'
@@ -1191,34 +1351,12 @@ async function results(el, r, seq) {
       })
       $('.celebrate', el).append(n)
     }
-  if (prefs.motion && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
-    for (const n of $$('.rank strong', el)) {
-      const total = parseInt(n.textContent, 10),
-        start = performance.now()
-      const frame = (now) => {
-        if (!n.isConnected) return
-        const f = Math.min(1, (now - start) / 600)
-        n.textContent = Math.round(total * (1 - (1 - f) ** 3)) + ' pts'
-        if (f < 1) requestAnimationFrame(frame)
-      }
-      requestAnimationFrame(frame)
-    }
-  }
   for (const [id, op] of [
     ['replay', 'replay'],
     ['toLobby', 'lobby'],
-    ['advance', 'next'],
   ])
     if ($('#' + id, el)) $('#' + id, el).onclick = guard(() => command(op))
   if (!final && !relaxed) rows.sort((a, b) => b.cardScore - a.cardScore || a.id.localeCompare(b.id))
-  if (!final) {
-    const standings = $('.celebrate', el),
-      wrap = document.createElement('details')
-    wrap.className = 'score-summary'
-    wrap.innerHTML = '<summary>Player standings</summary>'
-    $('.gallery', el).closest('section').after(wrap)
-    wrap.append(standings)
-  }
   let place = 0
   for (const [index, c] of rows.entries()) {
     if (!index || c.cardScore !== rows[index - 1].cardScore) place = index + 1
@@ -1274,7 +1412,7 @@ async function results(el, r, seq) {
       })
       mediaURL(c.template, r.code)
         .then((src) => {
-          if (seq !== ticket) return
+          if (!a.isConnected || (!archivedRound && seq !== ticket)) return
           const display = $('.gallery-picture', a)
           display.append(stage(c.template, src, c.boxes))
           enlargeControl(display, c.template, src, c.boxes)
