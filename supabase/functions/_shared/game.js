@@ -10,6 +10,23 @@ import {
   draw,
   score,
 } from './rules.js'
+import { imageInfo } from './image.js'
+function portrait(value) {
+  if (!value) return ''
+  need(
+    typeof value === 'string' &&
+      value.length <= 18000 &&
+      /^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/.test(value),
+    'Choose a small profile photo',
+  )
+  const bytes = Uint8Array.from(atob(value.slice(23)), (c) => c.charCodeAt(0))
+  const info = imageInfo(bytes)
+  need(
+    info.type === 'image/jpeg' && info.width === 96 && info.height === 96,
+    'Choose a cropped profile photo',
+  )
+  return value
+}
 const STALE = 55000
 const present = (p, t) => !p.gone && t - p.seen < STALE
 const active = (r, t) => r.players.filter((p) => present(p, t))
@@ -23,6 +40,7 @@ function player(id, a, t, family) {
     id,
     name: clean(a.name, 24, family) || 'Guest',
     avatar: Math.max(0, Math.min(7, Number(a.avatar) || 0)) | 0,
+    portrait: portrait(a.portrait),
     seen: t,
     ready: false,
     score: 0,
@@ -86,6 +104,7 @@ function startRound(r, t) {
   r.roster = active(r, t).map((p) => p.id)
   need(r.roster.length >= 2, 'At least two connected players are needed')
   r.round++
+  r.shuffles = {}
   r.cards = []
   r.assign = {}
   r.cursor = 0
@@ -137,7 +156,13 @@ function advance(r, t) {
     r.deadline = t + r.settings.voting * 1000
   } else if (r.phase === 'voting') {
     if (++r.cursor >= r.cards.length) finishRound(r, t)
-    else r.deadline = t + r.settings.voting * 1000
+    else if (r.settings.buffer) {
+      r.phase = 'intermission'
+      r.deadline = t + r.settings.buffer * 1000
+    } else r.deadline = t + r.settings.voting * 1000
+  } else if (r.phase === 'intermission') {
+    r.phase = 'voting'
+    r.deadline = t + r.settings.voting * 1000
   } else if (r.phase === 'results') following(r, t)
 }
 function elect(r, t) {
@@ -154,7 +179,7 @@ function early(r, t) {
   if (!ids.length) return
   if (r.phase === 'caption' && ids.every((id) => r.cards.some((c) => c.author === id)))
     advance(r, t)
-  else if (r.phase === 'voting' && r.settings.mode !== 'relaxed') {
+  else if (r.phase === 'voting' && !r.settings.buffer && r.settings.mode !== 'relaxed') {
     const c = r.cards[r.cursor]
     if (ids.every((id) => id === c.author || id in c.votes)) advance(r, t)
   }
@@ -182,7 +207,7 @@ export function act(r, id, a, t = Date.now()) {
     throw new Error('Room changed. Try again.')
   if (r.paused)
     need(
-      ['pause', 'sync', 'join', 'leave', 'end', 'removePhoto', 'kick'].includes(op),
+      ['pause', 'sync', 'join', 'leave', 'end', 'removePhoto', 'kick', 'profile'].includes(op),
       'Game is paused',
     )
   if (op === 'join' || op === 'sync') early(r, t)
@@ -190,6 +215,9 @@ export function act(r, id, a, t = Date.now()) {
     p.gone = true
     elect(r, t)
     early(r, t)
+  } else if (op === 'profile') {
+    const identity = player(id, a, t, r.settings.family)
+    Object.assign(p, { name: identity.name, avatar: identity.avatar, portrait: identity.portrait })
   } else if (op === 'ready') {
     phase(r, 'lobby')
     p.ready = !p.ready
@@ -254,7 +282,25 @@ export function act(r, id, a, t = Date.now()) {
         }),
       ).values(),
     ]
+    r.settings = settings(r.settings)
     startRound(r, t)
+  } else if (op === 'shuffle') {
+    phase(r, 'caption')
+    need(
+      r.settings.shuffle &&
+        r.settings.mode !== 'same' &&
+        r.roster.includes(id) &&
+        !r.cards.some((c) => c.author === id),
+      'Shuffle unavailable',
+    )
+    need(a.from === r.assign[id], 'This template has already changed')
+    const count = r.shuffles?.[id] || 0
+    need(!r.settings.shuffleLimit || count < r.settings.shuffleLimit, 'Shuffle limit reached')
+    const choices = sourcePool(r).filter((t) => t.id !== r.assign[id])
+    need(choices.length, 'This pool has only one eligible template')
+    r.rollGif = Math.random() * 100 < r.settings.gif
+    r.assign[id] = draw(r, choices).id
+    ;(r.shuffles ??= {})[id] = count + 1
   } else if (op === 'submit') {
     phase(r, 'caption')
     need(r.roster.includes(id), 'You join next round')
@@ -290,7 +336,7 @@ export function act(r, id, a, t = Date.now()) {
     )
     need(!(id in c.votes), 'Vote already received')
     need([0, 1, ...(r.settings.negative ? [-1] : [])].includes(a.value), 'Invalid vote')
-    if (a.buddy) {
+    if (a.buddy && !r.settings.buffer) {
       need(
         r.settings.buddy && !r.cards.some((c) => c.buddies.includes(id)),
         'Buddy already used or disabled',
@@ -299,6 +345,22 @@ export function act(r, id, a, t = Date.now()) {
     }
     c.votes[id] = a.value
     early(r, t)
+  } else if (op === 'buddy') {
+    phase(r, 'voting')
+    const c = r.cards[r.cursor]
+    need(
+      r.settings.mode !== 'relaxed' &&
+        r.roster.includes(id) &&
+        c.id === a.card &&
+        c.author !== id &&
+        id in c.votes,
+      'Vote on the active meme first',
+    )
+    need(
+      r.settings.buddy && !r.cards.some((card) => card.buddies.includes(id)),
+      'Buddy already used or disabled',
+    )
+    c.buddies.push(id)
   } else if (op === 'next') {
     host(r, id)
     need(
@@ -317,7 +379,7 @@ export function act(r, id, a, t = Date.now()) {
   } else if (op === 'end') {
     host(r, id)
     need(r.phase !== 'lobby' && r.phase !== 'final', 'Match is not running')
-    if (['caption', 'voting'].includes(r.phase) && r.cards.length) finishRound(r, t)
+    if (['caption', 'voting', 'intermission'].includes(r.phase) && r.cards.length) finishRound(r, t)
     r.phase = 'final'
     r.paused = false
     r.deadline = 0
@@ -342,6 +404,7 @@ export function act(r, id, a, t = Date.now()) {
       deadline: 0,
       topic: '',
     })
+    r.settings = settings(r.settings)
     if (op === 'replay') startRound(r, t)
   } else throw new Error('Unknown action')
   r.updated = t
@@ -373,6 +436,12 @@ export function project(r, id, t = Date.now()) {
     players: r.players
       .filter((p) => !p.gone || p.score || r.roster.includes(p.id))
       .map(({ seen, gone, ...p }) => ({ ...p, online: !gone && t - seen < STALE })),
+    prefetch: r.phase === 'intermission' ? media(r.cards[r.cursor]?.template) : null,
+    shuffles: r.shuffles?.[id] || 0,
+    waiting:
+      r.phase === 'caption'
+        ? r.roster.map((id) => ({ id, done: r.cards.some((c) => c.author === id) }))
+        : null,
     assignment: media(r.assign[id]),
     participant: r.roster.includes(id),
     submitted: r.cards.some((c) => c.author === id),
@@ -387,6 +456,8 @@ export function project(r, id, t = Date.now()) {
           boxes: c.boxes,
           mine: c.author === id,
           voted: id in c.votes,
+          choice: c.votes[id] ?? null,
+          myBuddy: c.buddies.includes(id),
           progress: r.settings.progress ? Object.keys(c.votes).length : null,
         }
       : null,
