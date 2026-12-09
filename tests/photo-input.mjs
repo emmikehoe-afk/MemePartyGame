@@ -66,8 +66,8 @@ try {
       await p.locator('.photocard').nth(2).waitFor()
       console.log(engine + ' decoded, previewed and saved the HEIC fixture')
     } else {
-      assert.match(await p.locator('#dialog').innerText(), /export it as JPEG/i)
-      console.log(engine + ' displayed the JPEG export fallback for HEIC')
+      assert.match(await p.locator('#dialog').innerText(), /choose a JPEG/i)
+      console.log(engine + ' reported unsupported HEIC cleanly')
     }
   }
   assert.deepEqual(errors, [])

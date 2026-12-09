@@ -7,6 +7,12 @@ try {
     const p = await b.newPage()
     await p.addInitScript(() => {
       window.notes = []
+      window.musicStarts = []
+      const play = AudioBufferSourceNode.prototype.start
+      AudioBufferSourceNode.prototype.start = function (...args) {
+        window.musicStarts.push(this)
+        return play.apply(this, args)
+      }
       window.audioContexts = new Set()
       const start = OscillatorNode.prototype.start
       OscillatorNode.prototype.start = function (...args) {
@@ -26,7 +32,7 @@ try {
   const cmd = (p, op, extra = {}) => action(p, { code, op, stamp: r.stamp, ...extra })
   await cmd(g, 'join', { name: 'Audio guest' })
   r = await cmd(h, 'settings', {
-    settings: { ...r.settings, caption: 13, voting: 6, early: false, rounds: 1 },
+    settings: { ...r.settings, caption: 13, voting: 6, early: false, rounds: 1, results: 3 },
   })
   for (const p of players) {
     await p.evaluate(async (code) => {
@@ -55,7 +61,6 @@ try {
   await cmd(h, 'submit', { template: r.assignment.id, boxes: [] })
   await h.locator('#reveal').waitFor()
   await h.getByRole('heading', { name: 'Round results', exact: true }).waitFor()
-  await h.locator('#advance').click()
   await h.getByRole('heading', { name: 'Final gallery', exact: true }).waitFor()
   await h.locator('#toLobby').click()
   await h.locator('.roomcode').waitFor()
@@ -70,12 +75,15 @@ try {
   for (const f of [740, 825, 910, 820, 905, 990]) assert.ok(count(f) >= 1, 'Missing warning ' + f)
   assert.equal(count(988), 1)
   assert.equal(count(554), 1)
-  const beats = notes.filter(([f]) => f === 77).map((x) => x[2])
-  assert.ok(beats.length > 15)
-  assert.ok(
-    Math.max(...beats.slice(1).map((t, i) => t - beats[i])) < 1500,
-    'Music stopped during play',
+  const music = await h.evaluate(() =>
+    window.musicStarts.map((s) => ({
+      channels: s.buffer.numberOfChannels,
+      loop: s.loop,
+      duration: s.buffer.duration,
+    })),
   )
+  assert.equal(music.length, 1)
+  assert.ok(music[0].loop && music[0].channels === 2 && music[0].duration > 60)
   console.log(
     'One audio context sustained the party track through the match. All countdown pitches, both distinct deadline cues and the return to lobby were observed.',
   )

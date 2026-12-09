@@ -39,25 +39,46 @@ try {
         return { id, available, boxes: layouts.length, expected: t.box_count }
       }),
     )
-    const animated = ts.find((t) => t.url.endsWith('.mp4')),
-      v = document.createElement('video')
-    v.muted = true
-    v.playsInline = true
-    v.loop = true
-    v.src = animated.url
-    document.body.append(v)
-    await v.play()
-    await new Promise((r) => setTimeout(r, 400))
-    return { samples: samples.filter(Boolean), video: v.currentTime }
+    const autoplay = ts
+      .filter((t) => t.url.endsWith('.mp4'))
+      .slice(0, 2)
+      .map((t) => {
+        const display = stage(t, t.url, [])
+        display.style.width = '180px'
+        document.body.prepend(display)
+        return display.querySelector('video')
+      })
+    await Promise.all(
+      autoplay.map(
+        (video) =>
+          new Promise((resolve, reject) => {
+            const timer = setTimeout(() => reject(Error('Imgflip clip did not autoplay')), 10000)
+            if (video.currentTime > 0) {
+              clearTimeout(timer)
+              resolve()
+            }
+            video.addEventListener(
+              'timeupdate',
+              () => {
+                clearTimeout(timer)
+                resolve()
+              },
+              { once: true },
+            )
+          }),
+      ),
+    )
+    return { samples: samples.filter(Boolean), video: autoplay.map((v) => v.currentTime) }
   })
   await p.screenshot({ path: root + '/test-results/template-inspection.png' })
-  assert.ok(measured.video > 0)
+  assert.equal(measured.video.length, 2)
+  assert.ok(measured.video.every((time) => time > 0))
   assert.ok(measured.samples.every((s) => s.available && s.boxes === s.expected))
   console.log(
     measured.samples.length +
       ' live template layouts inspected; Imgflip animated playback advanced ' +
-      measured.video.toFixed(2) +
-      's',
+      measured.video.map((time) => time.toFixed(2) + 's').join(' and ') +
+      ' across two clips',
   )
   const exports = await p.evaluate(async () => {
     const { renderFile } = await import('./js/exports.js'),

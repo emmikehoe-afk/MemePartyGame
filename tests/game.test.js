@@ -50,13 +50,13 @@ for (const n of [2, 4, 8, 30])
           })
           if (!r.cards.some((x) => x.buddies.includes(id))) action(id, 'buddy', { card: c.id })
         }
-        g.tick(r.settings.voting * 1000)
+        g.tick(3000)
         if (r.phase === 'intermission') g.tick(r.settings.buffer * 1000)
       }
       assert.equal(r.phase, 'results')
       assert.equal(r.history.at(-1).rows.length, n)
       assert.ok(r.history.at(-1).rows.every((x) => x.base === 1000))
-      action('p0', 'next')
+      g.tick(r.settings.results * 1000)
       if (round < 3) g.tick(3100)
     }
     assert.equal(r.phase, 'final')
@@ -100,9 +100,10 @@ test('private projections, ownership, phase, permission and duplicate vote check
   assert.throws(() => project(r, 'outsider'))
   assert.throws(() => action(c.author, 'vote', { card: c.id, value: 1 }))
   assert.throws(() => action(id, 'vote', { card: 'none', value: 1 }))
-  assert.throws(() => action(id, 'buddy', { card: c.id }))
-  action(id, 'vote', { card: c.id, value: -1 })
+  assert.throws(() => action(c.author, 'buddy', { card: c.id }))
   action(id, 'buddy', { card: c.id })
+  assert.equal(project(r, id).card.voted, false)
+  action(id, 'vote', { card: c.id, value: -1 })
   assert.throws(() => action(id, 'buddy', { card: c.id }))
   assert.equal(project(r, id).card.choice, -1)
   assert.throws(() => action(id, 'vote', { card: c.id, value: 1 }))
@@ -250,7 +251,7 @@ test('buffer freezes on pause, hides ballots and grants a fresh voting window', 
     id = r.roster.find((x) => x !== c.author)
   action(id, 'vote', { value: 0, card: c.id })
   assert.equal(r.phase, 'voting')
-  g.tick(14999)
+  g.tick(2999)
   action(id, 'buddy', { card: c.id })
   g.tick(1)
   assert.equal(project(r, id).card, null)
@@ -291,7 +292,7 @@ test('ranked reveal records freeze Buddy names and never publish secret ballots'
       action(id, 'vote', { card: c.id, value: 1 - i })
       if (i === 0) action(id, 'buddy', { card: c.id })
     }
-    g.tick(r.settings.voting * 1000)
+    g.tick(3000)
     if (r.phase === 'intermission') g.tick(r.settings.buffer * 1000)
   }
   const rows = project(r, 'p0').history[0].rows
@@ -299,7 +300,7 @@ test('ranked reveal records freeze Buddy names and never publish secret ballots'
     rows.map((c) => c.cardScore),
     [1020, 0, -1000],
   )
-  assert.equal(r.deadline, 0)
+  assert.equal(r.deadline, r.updated + 20000)
   assert.deepEqual(
     rows[0].buddyNames,
     r.roster
@@ -311,4 +312,42 @@ test('ranked reveal records freeze Buddy names and never publish secret ballots'
     assert.equal(row.votes, undefined)
     assert.equal(row.boxes[0].text, 'shit happens <b>')
   }
+})
+
+test('all connected eligible votes clamp the authoritative clock and Buddy stays independent', () => {
+  for (const seconds of [15, 8, 4, 3, 2, 1]) {
+    const g = game(3, { late: true }),
+      { r, action } = g
+    g.start()
+    for (const id of r.roster) action(id, 'submit', { template: r.assign[id], boxes: [] })
+    const c = r.cards[0],
+      [first, last] = r.roster.filter((id) => id !== c.author)
+    action('spectator', 'join', { name: 'Late guest' })
+    assert.throws(() => action('spectator', 'buddy', { card: c.id }))
+    g.tick((15 - seconds) * 1000)
+    const before = r.deadline
+    action(first, 'buddy', { card: c.id })
+    assert.equal(r.deadline, before)
+    assert.equal(project(r, first).card.voted, false)
+    action(first, 'vote', { card: c.id, value: 1 })
+    action(last, 'vote', { card: c.id, value: 0 })
+    assert.equal(r.deadline, Math.min(before, r.updated + 3000))
+    action(last, 'buddy', { card: c.id })
+    assert.equal(r.phase, 'voting')
+    assert.equal(r.deadline, Math.min(before, r.updated + 3000))
+  }
+  const g = game(3, { late: true }),
+    { r, action } = g
+  g.start()
+  for (const id of r.roster) action(id, 'submit', { template: r.assign[id], boxes: [] })
+  const c = r.cards[0],
+    [first, last] = r.roster.filter((id) => id !== c.author)
+  action(first, 'vote', { card: c.id, value: 1 })
+  action(last, 'leave')
+  assert.equal(r.deadline, r.updated + 3000)
+  const close = r.deadline
+  action(last, 'join')
+  action(last, 'buddy', { card: c.id })
+  assert.equal(project(r, last).card.voted, false)
+  assert.equal(r.deadline, close)
 })

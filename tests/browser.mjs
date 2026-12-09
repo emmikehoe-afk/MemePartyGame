@@ -85,7 +85,9 @@ try {
   await h.locator('#moreRules summary').click()
   await h.locator('[data-setting=voting]').fill('7')
   await h.locator('[data-setting=voting]').press('Tab')
-  await h.locator('[data-setting=auto]').uncheck()
+  const resultsSeconds = h.locator('[data-setting=results]')
+  await resultsSeconds.fill('6')
+  await resultsSeconds.press('Tab')
   assert.equal(await h.locator('.person img[src^="data:image/jpeg"]').count(), 2)
   await h.locator('#start').click()
   await Promise.all([
@@ -99,6 +101,16 @@ try {
   await g.locator('.caption-fields textarea').first().fill('Caption by frog')
   await overflow(g)
   await g.screenshot({ path: output + '/editor-phone.png' })
+  const animated = g.locator('.editor .stage img')
+  const frames = []
+  for (let i = 0; i < 4; i++) {
+    frames.push(await animated.screenshot({ animations: 'allow' }))
+    await new Promise((resolve) => setTimeout(resolve, 105))
+  }
+  assert.ok(
+    frames.some((frame) => !frame.equals(frames[0])),
+    'Uploaded GIF animated without clicking',
+  )
   await h.locator('.submit').click()
   await h.getByText('Meme received!').waitFor()
   assert.equal(await h.locator('.wait-player').count(), 2)
@@ -112,9 +124,9 @@ try {
         return p
       }),
     )
-    assert.equal(await vote.locator('#giveBuddy').count(), 0)
-    await vote.locator('#up').click()
+    await vote.locator('#giveBuddy').waitFor()
     await vote.locator('#giveBuddy').click()
+    await vote.locator('#up').click()
     await vote.getByText('✓ Meme Buddy awarded').waitFor()
     assert.equal(await vote.locator('#up').getAttribute('aria-pressed'), 'true')
     await vote.locator('#up').waitFor({ state: 'hidden' })
@@ -140,12 +152,12 @@ try {
     await overflow(p)
   }
   await g.screenshot({ path: output + '/round-results-phone.png' })
-  await h.locator('#advance').click()
+  assert.equal(await h.locator('#advance').count(), 0)
   await h.getByRole('heading', { name: 'Final gallery', exact: true }).waitFor()
   await g.getByRole('heading', { name: 'Final gallery', exact: true }).waitFor()
   assert.equal(await h.locator('.gallery article').count(), 2)
-  assert.equal(await h.locator('.rank strong').first().innerText(), '1515 pts')
-  assert.deepEqual(await h.locator('.rank b').allTextContents(), ['1', '1'])
+  assert.equal(await h.locator('.podium-score').first().innerText(), '1,515 points')
+  assert.deepEqual(await h.locator('.podium-place').allTextContents(), ['#1', '#1'])
   await h.locator('#nextEntry').click()
   assert.equal(await h.locator('.gallery article:visible').count(), 2)
   await h.locator('#prevEntry').click()

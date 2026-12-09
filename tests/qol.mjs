@@ -13,6 +13,11 @@ try {
     p.on('pageerror', (e) => console.error(e.message))
     await p.addInitScript(() => {
       window.tones = []
+      const play = AudioBufferSourceNode.prototype.start
+      AudioBufferSourceNode.prototype.start = function (...args) {
+        window.theme = this
+        return play.apply(this, args)
+      }
       const start = OscillatorNode.prototype.start
       OscillatorNode.prototype.start = function (...args) {
         window.tones.push([this.frequency.value, performance.now()])
@@ -38,7 +43,7 @@ try {
       caption: 18,
       voting: 7,
       shuffleLimit: 1,
-      auto: false,
+      results: 12,
     },
   })
   for (let i = 0; i < 3; i++)
@@ -83,18 +88,13 @@ try {
       await p.locator('.roomcode').click()
     }),
   )
-  const musicNotes = await g.evaluate(() => window.tones.length)
-  await g.waitForFunction((n) => window.tones.length > n + 3, musicNotes)
+  await g.waitForFunction(() => window.theme?.loop === true)
   r = await cmd(h, 'start', { pool: [] })
   await Promise.all(pages.map((p) => p.locator('.caption-fields textarea').first().waitFor()))
   const before = await cmd(h, 'view')
   await h.locator('.caption-fields textarea').first().fill('Keep this draft')
-  h.once('dialog', (d) => d.dismiss())
   await h.locator('#shuffleMeme').click()
-  assert.equal(await h.locator('.caption-fields textarea').first().inputValue(), 'Keep this draft')
-  h.once('dialog', (d) => d.accept())
-  await h.locator('#shuffleMeme').click()
-  await h.locator('#shuffleMeme').waitFor({ state: 'hidden' })
+  await h.locator('#previousMeme:enabled').waitFor()
   const after = await cmd(h, 'view')
   assert.notEqual(after.assignment.id, before.assignment.id)
   assert.equal(after.deadline, before.deadline)
@@ -103,6 +103,21 @@ try {
     .nth(after.assignment.box_count - 1)
     .waitFor()
   assert.equal(await h.locator('.caption-fields textarea').count(), after.assignment.box_count)
+  assert.ok(await h.locator('#shuffleMeme').isDisabled())
+  await h.locator('#previousMeme').click()
+  await h.waitForFunction(
+    () => document.querySelector('.caption-fields textarea')?.value === 'Keep this draft',
+  )
+  assert.equal((await cmd(h, 'view')).assignment.id, before.assignment.id)
+  assert.ok(await h.locator('#previousMeme').isDisabled())
+  assert.equal(await h.locator('[data-save]').count(), 0)
+  assert.equal(
+    await h
+      .locator('.chips .pill')
+      .allTextContents()
+      .then((a) => a.includes('Normal')),
+    false,
+  )
   await h.locator('.submit').click()
   await h.locator('.wait-player.complete').waitFor()
   assert.equal(await h.locator('.wait-player.working').count(), 2)
@@ -132,9 +147,9 @@ try {
     await second.locator('#down').evaluate((el) => getComputedStyle(el).backgroundColor),
     'rgb(255, 146, 143)',
   )
+  await first.locator('#giveBuddy').click()
   await first.locator('#down').click()
   await second.locator('#meh').click()
-  await first.locator('#giveBuddy').click()
   await first.getByText('✓ Meme Buddy awarded').waitFor()
   await second.getByText('✓ Vote received.').waitFor()
   for (const size of [
@@ -163,6 +178,7 @@ try {
   const windowVotes = await cmd(first, 'view')
   assert.equal(windowVotes.card.choice, -1)
   assert.equal(windowVotes.card.myBuddy, true)
+  assert.ok(windowVotes.deadline - windowVotes.now <= 3000)
   await first.locator('.interval').waitFor()
   await Promise.all(pages.map((p) => p.locator('.interval').waitFor()))
   const gap = await cmd(h, 'view')
