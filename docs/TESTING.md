@@ -1,0 +1,39 @@
+# Test evidence
+Tests were run on macOS from the My Passport checkout. Browser and PostgreSQL test tools were installed in temporary development-tool directories. The published frontend and local game server require no npm dependency installation.
+
+| Check | Evidence |
+| --- | --- |
+| Authoritative rules and service | 19 Node tests cover 2/4/8/30-player three-round matches, replay, signed Buddy rounding, role and voting restrictions, custom assignment, pause, late joining, host migration, four modes, family filtering, duplicate prevention, atomic write contention, layout bounds, private byte access and restore validation. |
+| Actual concurrent HTTP rooms | Independent 2-, 4-, 8- and 30-client rooms each completed two rounds against the SQLite-backed server. Requests had randomized short delays and concurrent submissions and votes. A non-host uploaded a private GIF during captioning and another authorized player read it. |
+| Browser match | Separate Chromium contexts and separate WebKit contexts played a one-round Same Meme match on a shared private GIF. A player refreshed during captioning and recovered their draft. Both awarded Buddies, scored 1515 points each, downloaded the gallery and returned to the lobby. |
+| Browser persistence | A fresh profile restored a ZIP exported by another profile. A three-box saved layout survived refresh. WebKit storage uses binary buffers to preserve photo bytes across reloads. |
+| Studio | Tablet-sized Chromium exercised batch PNG import, pack creation, rename, favorite, crop, rotation, duplicate, sorting, search, confirmed batch deletion, caption add/delete/reset, undo/redo, font changes, still export and layout JSON export/restore. |
+| Media | The mixed API call returned 100 stills. The GIF call returned 100 MP4s. Twenty-one named presets were checked against real images and API counts. The headless browser measured advancing playback time on an Imgflip clip. Re-encoding a two-frame GIF after cropping and rotation preserved both frames. A live remote still exported as PNG. The tested remote clip used the animated HTML fallback. |
+| Responsive layout | Tested desktop 1280×850, tablet 820×1180 and touch phone viewport 390×844. The phone menu and caption editor were checked for horizontal overflow. Screenshots stay in ignored test-results/. |
+| Server durability | Stopped and restarted an isolated Node server process; the same session rejoined the persisted room with its original match ID, player identity and host assignment. |
+| PostgreSQL and Edge | Applied the migration in PGlite PostgreSQL with local stand-ins for the Supabase roles, publication, Auth and Storage schemas. Exercised the real CAS SQL, conflicting versions, member notification policy, raw-state read denial and private bucket declaration. The Edge Function passed Deno type checking. |
+| Static hosting | Built dist/ and served it under /MemePartyGame/. Browser modules and assets loaded, Studio opened, and requests for private database, Git, backup and backend paths returned 404. |
+
+The Passport snapshot passed SHA-256 verification and Git bundle verification. A separate restore recovered 19 test rooms and 14 shared test objects. SQLite integrity checking returned `ok`, and the restored template layouts matched the working copy byte for byte. The live local database was preserved.
+
+## Running checks again
+Use Node 24. Start the local server first for network and browser tests.
+
+```sh
+node --test tests/*.test.js
+node tests/restart.mjs
+node tests/network.mjs
+node scripts/build.js
+node tests/browser.mjs
+TEST_ENGINE=webkit node tests/browser.mjs
+node tests/studio.mjs
+node tests/media.mjs
+node tests/pages.mjs
+node tests/postgres.mjs
+deno check --no-config --no-lock supabase/functions/party/index.ts
+```
+
+Browser scripts import Playwright. Install its matching Chromium headless shell and WebKit test browsers. Set `PLAYWRIGHT_MODULE` to an absolute Playwright ESM entry when using an external tooling install. Set `PLAYWRIGHT_BROWSERS_PATH` if the test browsers live outside the normal cache. PostgreSQL tests accept `PGLITE_MODULE` pointing to PGlite's ESM entry. `TEST_URL` can point browser checks at another local server. The network harness expects the local API. The media test needs internet access to Imgflip.
+
+## Still requires external validation
+A hosted Supabase project is needed to exercise anonymous Auth, Edge, Realtime subscriptions, managed private Storage, cloud backup/restore and actual free-tier limits together. GitHub Pages publication requires an authorized repository. Native iOS and Android keyboards, physical device performance, long background suspension and real wide-area packet loss remain unverified. Browser-emulated device sizes and request jitter cover only part of those conditions.
