@@ -59,3 +59,5 @@ Studio and media checks passed for import, rotation, crop, duplicate, export, la
 - Media checks covered 21 live Imgflip layouts, animated playback, two-frame GIF transforms and export. Studio import/edit/export checks and repository-subpath build checks passed.
 
 Run the browser regressions with the existing Playwright setup using `tests/browser.mjs`, `tests/qol.mjs`, `tests/audio.mjs` and `tests/photo-input.mjs`. To exercise HEIC locally, place a test image at `test-results/import-fixture.heic`.
+
+On the public Pages game, two browsers completed a custom GIF match and confirmed matching ranked galleries, creator portraits, Buddy names and 1,515-point player totals. Three hosted browsers exercised shuffle, private tall photos, timed voting and a 0 / 0 / −490 result with places #1 / #1 / #3. The hosted authorization test passed for Realtime, member-only reads, leave revocation and removed photos. A two-player untimed Relaxed match also completed on the restarted Passport server. SQLite restart persistence and the PostgreSQL migration, permission and concurrency checks passed.
