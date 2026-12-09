@@ -13,8 +13,8 @@ try {
   await p.locator('#closeDialog').click()
   await p.locator('.menu-card[data-nav=settings]').click()
   await p.locator('[data-pref=sound]').uncheck()
-  await p.locator('[data-pref=music]').check()
-  await p.locator('[data-pref=music]').uncheck()
+  await p.locator('#muteMusic').check()
+  await p.locator('#muteMusic').uncheck()
   await p.locator('#closeDialog').click()
   await p.locator('.menu-card[data-nav=packs]').click()
   p.once('dialog', (d) => d.accept('Family'))
@@ -29,15 +29,13 @@ try {
     ctx.fillRect(0, 0, 40, 20)
     return c.toDataURL().split(',')[1]
   })
-  await p
-    .locator('#files')
-    .setInputFiles(
-      ['First.png', 'Second.png'].map((name) => ({
-        name,
-        mimeType: 'image/png',
-        buffer: Buffer.from(png, 'base64'),
-      })),
-    )
+  await p.locator('#files').setInputFiles(
+    ['First.png', 'Second.png'].map((name) => ({
+      name,
+      mimeType: 'image/png',
+      buffer: Buffer.from(png, 'base64'),
+    })),
+  )
   await p.locator('#confirmImport').click()
   await p.locator('.photocard').nth(1).waitFor()
   await p.locator('.photocard>button').first().click()

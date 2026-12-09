@@ -31,6 +31,8 @@ async function match(n, mode) {
     settings: {
       ...r.settings,
       rounds: 2,
+      voting: 5,
+      buffer: 1,
       capacity: 30,
       mode,
       source: 'mixed',
@@ -78,10 +80,18 @@ async function match(n, mode) {
         ids.map((id, i) =>
           ballots[i].card.mine
             ? null
-            : cmd(id, 'vote', { card: r.card.id, value: 1, buddy: !ballots[i].buddyUsed }),
+            : cmd(id, 'vote', { card: r.card.id, value: 1 }).then(() =>
+                ballots[i].buddyUsed ? null : cmd(id, 'buddy', { card: r.card.id }),
+              ),
         ),
       )
+      await pause(Math.max(0, r.deadline - Date.now()) + 75)
       r = await cmd(host, 'sync')
+      if (r.phase === 'intermission') {
+        assert.equal(r.card, null)
+        await pause(Math.max(0, r.deadline - Date.now()) + 75)
+        r = await cmd(host, 'sync')
+      }
     }
     assert.equal(r.phase, 'results')
     r = await cmd(host, 'next')

@@ -29,6 +29,11 @@ async function client(width, height) {
 }
 async function nickname(p, name) {
   await p.locator('#nick').fill(name)
+  await p
+    .locator('#cropTools input[type=file]')
+    .setInputFiles({ name: 'avatar.gif', mimeType: 'image/gif', buffer: fixture })
+  await p.locator('#cropTools canvas:visible').waitFor()
+  await p.locator('#cropTools input[type=range]').first().fill('42')
   await p.locator('#identity button.primary').click()
 }
 async function overflow(p) {
@@ -40,6 +45,10 @@ async function overflow(p) {
 try {
   const h = await client(1280, 850),
     g = await client(390, 844)
+  await g.locator('.menu-card[data-nav=settings]').click()
+  await g.locator('[data-pref=theme]').selectOption('dark')
+  await g.reload()
+  assert.equal(await g.locator('html').getAttribute('data-theme'), 'dark')
   await h.screenshot({ path: output + '/menu-desktop.png' })
   await g.screenshot({ path: output + '/menu-phone.png' })
   await overflow(g)
@@ -59,7 +68,9 @@ try {
   await h.locator('.roomcode').waitFor()
   const code = await h.locator('.roomcode').innerText()
   console.log('Created room and imported GIF')
-  await g.goto(base + '/?room=' + code)
+  const invite = new URL(base)
+  invite.searchParams.set('room', code)
+  await g.goto(invite.href)
   await g.locator('#joinForm button').click()
   await nickname(g, 'Guest Frog')
   await g.locator('.roomcode').waitFor()
@@ -72,7 +83,10 @@ try {
   await h.locator('[data-setting=rounds]').fill('1')
   await h.locator('[data-setting=rounds]').press('Tab')
   await h.locator('#moreRules summary').click()
+  await h.locator('[data-setting=voting]').fill('7')
+  await h.locator('[data-setting=voting]').press('Tab')
   await h.locator('[data-setting=auto]').uncheck()
+  assert.equal(await h.locator('.person img[src^="data:image/jpeg"]').count(), 2)
   await h.locator('#start').click()
   await Promise.all([
     h.locator('.caption-fields textarea').first().waitFor(),
@@ -87,6 +101,9 @@ try {
   await g.screenshot({ path: output + '/editor-phone.png' })
   await h.locator('.submit').click()
   await h.getByText('Meme received!').waitFor()
+  assert.equal(await h.locator('.wait-player').count(), 2)
+  assert.equal(await h.locator('.wait-player.working').count(), 1)
+  assert.equal(await h.locator('#shuffleMeme').count(), 0)
   await g.locator('.submit').click()
   for (let i = 0; i < 2; i++) {
     const vote = await Promise.race(
@@ -95,8 +112,11 @@ try {
         return p
       }),
     )
-    await vote.locator('#giveBuddy').check()
+    assert.equal(await vote.locator('#giveBuddy').count(), 0)
     await vote.locator('#up').click()
+    await vote.locator('#giveBuddy').click()
+    await vote.getByText('✓ Meme Buddy awarded').waitFor()
+    assert.equal(await vote.locator('#up').getAttribute('aria-pressed'), 'true')
     await vote.locator('#up').waitFor({ state: 'hidden' })
   }
   await h.getByRole('heading', { name: 'Round results', exact: true }).waitFor()
@@ -105,12 +125,24 @@ try {
   await g.getByRole('heading', { name: 'Final gallery', exact: true }).waitFor()
   assert.equal(await h.locator('.gallery article').count(), 2)
   assert.equal(await h.locator('.rank strong').first().innerText(), '1515 pts')
+  await h.locator('#nextEntry').click()
+  assert.equal(await h.locator('.gallery article:visible').count(), 1)
+  await h.locator('#prevEntry').click()
   const download = h.waitForEvent('download')
   await h.locator('#zip').click()
   await (await download).saveAs(output + '/test-gallery.zip')
   await h.screenshot({ path: output + '/final.png' })
   await h.locator('#toLobby').click()
   await h.locator('.roomcode').waitFor()
+  await g.locator('#profile').click()
+  await g.locator('.remove-portrait').click()
+  await g.locator('#identity button.primary').click()
+  await h.waitForFunction(
+    () => document.querySelectorAll('.person img[src^="data:image/jpeg"]').length === 1,
+  )
+  await g.reload()
+  await g.locator('.roomcode').waitFor()
+  assert.ok((await g.locator('#profile img').getAttribute('src')).endsWith('.svg'))
   console.log(
     'Two browsers completed a private custom-GIF match, refresh, Buddy scoring, gallery ZIP and return to lobby',
   )

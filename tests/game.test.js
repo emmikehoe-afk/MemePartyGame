@@ -43,12 +43,15 @@ for (const n of [2, 4, 8, 30])
         action(id, 'submit', { template: r.assign[id], boxes: [fresh('Hi')] })
       while (r.phase === 'voting') {
         const c = r.cards[r.cursor]
-        for (const id of r.roster.filter((x) => x !== c.author))
+        for (const id of r.roster.filter((x) => x !== c.author)) {
           action(id, 'vote', {
             card: c.id,
             value: 1,
-            buddy: !r.cards.some((x) => x.buddies.includes(id)),
           })
+          if (!r.cards.some((x) => x.buddies.includes(id))) action(id, 'buddy', { card: c.id })
+        }
+        g.tick(r.settings.voting * 1000)
+        if (r.phase === 'intermission') g.tick(r.settings.buffer * 1000)
       }
       assert.equal(r.phase, 'results')
       assert.equal(r.history.at(-1).rows.length, n)
@@ -97,9 +100,15 @@ test('private projections, ownership, phase, permission and duplicate vote check
   assert.throws(() => project(r, 'outsider'))
   assert.throws(() => action(c.author, 'vote', { card: c.id, value: 1 }))
   assert.throws(() => action(id, 'vote', { card: 'none', value: 1 }))
-  action(id, 'vote', { card: c.id, value: -1, buddy: true })
+  assert.throws(() => action(id, 'buddy', { card: c.id }))
+  action(id, 'vote', { card: c.id, value: -1 })
+  action(id, 'buddy', { card: c.id })
+  assert.throws(() => action(id, 'buddy', { card: c.id }))
+  assert.equal(project(r, id).card.choice, -1)
   assert.throws(() => action(id, 'vote', { card: c.id, value: 1 }))
   g.tick(15100)
+  assert.equal(r.phase, 'intermission')
+  assert.throws(() => action(id, 'buddy', { card: c.id }))
   assert.throws(() => action(id, 'vote', { card: c.id, value: 1 }))
   assert.throws(() => action(id, 'next'))
   assert.throws(() => action(id, 'settings', { settings: {} }))
@@ -208,4 +217,62 @@ test('layout constraints and unknown metadata', () => {
   assert.equal(b.x, 0.6)
   assert.equal(b.y, 0.5)
   assert.throws(() => boxes([{ ...b, w: NaN }]))
+})
+
+test('shuffle is assignment-bound, filtered, limited and cannot unlock a submission', () => {
+  const g = game(3, { shuffleLimit: 2, source: 'gifs' }),
+    { r, action } = g
+  g.start()
+  const first = r.assign.p1,
+    deadline = r.deadline
+  action('p1', 'shuffle', { from: first })
+  assert.notEqual(r.assign.p1, first)
+  assert.throws(() => action('p1', 'shuffle', { from: first }))
+  action('p1', 'shuffle', { from: r.assign.p1 })
+  assert.equal(r.pool.find((t) => t.id === r.assign.p1).kind, 'gif')
+  assert.equal(deadline, r.deadline)
+  assert.throws(() => action('p1', 'shuffle', { from: r.assign.p1 }))
+  action('p2', 'submit', { template: r.assign.p2, boxes: [] })
+  assert.throws(() => action('p2', 'shuffle', { from: r.assign.p2 }))
+  assert.equal(r.cards.length, 1)
+  for (const opts of [{ mode: 'same' }, { shuffle: false }]) {
+    const other = game(2, opts)
+    other.start()
+    assert.throws(() => other.action('p0', 'shuffle', { from: other.r.assign.p0 }))
+  }
+})
+test('buffer freezes on pause, hides ballots and grants a fresh voting window', () => {
+  const g = game(),
+    { r, action } = g
+  g.start()
+  for (const id of r.roster) action(id, 'submit', { template: r.assign[id], boxes: [] })
+  const c = r.cards[0],
+    id = r.roster.find((x) => x !== c.author)
+  action(id, 'vote', { value: 0, card: c.id })
+  assert.equal(r.phase, 'voting')
+  g.tick(14999)
+  action(id, 'buddy', { card: c.id })
+  g.tick(1)
+  assert.equal(project(r, id).card, null)
+  assert.ok(project(r, id).prefetch)
+  action('p0', 'pause')
+  g.tick(2000)
+  action('p0', 'pause')
+  g.tick(2999)
+  assert.equal(r.phase, 'intermission')
+  g.tick(1)
+  assert.equal(r.phase, 'voting')
+  const before = r.deadline
+  g.tick(14999)
+  assert.equal(r.deadline, before)
+  assert.throws(() => action(id, 'buddy', { card: c.id }))
+})
+test('player profile validation, membership and fallback', () => {
+  const { r, action } = game()
+  assert.throws(() => action('p1', 'profile', { portrait: 'invalid' }))
+  action('p1', 'profile', { target: 'p0', name: 'Kit', avatar: 4, portrait: '' })
+  assert.equal(r.players[0].name, 'Host')
+  assert.equal(r.players[1].name, 'Kit')
+  assert.equal(r.players[1].portrait, '')
+  assert.throws(() => action('stranger', 'profile', { name: 'Guest' }))
 })
