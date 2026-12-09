@@ -34,14 +34,28 @@ export const prefs = Object.assign(
     name: '',
     avatar: 0,
     sound: true,
-    music: false,
+    music: true,
+    gameplayMusic: false,
+    musicVolume: 0.22,
+    muteAll: false,
+    warnings: true,
+    theme: 'system',
+    portrait: '',
     volume: 0.35,
     motion: !matchMedia('(prefers-reduced-motion: reduce)').matches,
   },
   JSON.parse(localStorage.getItem('mpg-profile') || '{}'),
 )
+const scheme = matchMedia('(prefers-color-scheme: dark)')
+function appearance() {
+  const dark = prefs.theme === 'system' ? scheme.matches : prefs.theme === 'dark'
+  document.documentElement.dataset.theme = dark ? 'dark' : 'light'
+  document.querySelector('meta[name="theme-color"]').content = dark ? '#252333' : '#faf8f0'
+}
+scheme.addEventListener('change', appearance)
 export function savePrefs() {
   localStorage.setItem('mpg-profile', JSON.stringify(prefs))
+  appearance()
   document.documentElement.classList.toggle('still', !prefs.motion)
 }
 export function toast(message) {
@@ -70,37 +84,104 @@ export function download(blob, name) {
   a.click()
   setTimeout(() => URL.revokeObjectURL(u), 30000)
 }
-let ac, music
-function note(freq, duration, delay = 0, gain = 0.07) {
-  ac ??= new AudioContext()
-  if (ac.state === 'suspended') ac.resume().catch(() => {})
+let ac,
+  musicBus,
+  loop,
+  beat = 0,
+  currentTrack = '',
+  gameplay = false
+const menu = [
+  72, 0, 76, 79, 0, 76, 74, 0, 71, 74, 77, 0, 74, 0, 71, 0, 69, 72, 76, 0, 79, 0, 76, 72, 67, 0, 71,
+  74, 0, 71, 69, 0,
+]
+const play = [
+  67, 0, 70, 72, 0, 0, 70, 0, 65, 0, 69, 72, 0, 69, 0, 0, 63, 0, 67, 70, 0, 0, 67, 0, 65, 0, 69, 0,
+  67, 0, 0, 0,
+]
+const hz = (midi) => 440 * 2 ** ((midi - 69) / 12)
+function note(freq, duration, delay, gain, dest, wave = 'sine') {
+  if (!ac || ac.state !== 'running' || !gain) return
   const o = ac.createOscillator(),
     g = ac.createGain(),
     t = ac.currentTime + delay
-  o.type = 'sine'
+  o.type = wave
   o.frequency.value = freq
   g.gain.setValueAtTime(0.00001, t)
-  g.gain.exponentialRampToValueAtTime(Math.max(0.00002, gain * prefs.volume), t + 0.012)
+  g.gain.exponentialRampToValueAtTime(Math.max(0.00002, gain), t + 0.014)
   g.gain.exponentialRampToValueAtTime(0.00001, t + duration)
-  o.connect(g).connect(ac.destination)
+  o.connect(g).connect(dest)
   o.start(t)
   o.stop(t + duration)
-}
-export function ping(win = false) {
-  if (prefs.sound && window.AudioContext) {
-    note(win ? 523 : 420, 0.12)
-    if (win) note(784, 0.2, 0.09)
+  o.onended = () => {
+    o.disconnect()
+    g.disconnect()
   }
+}
+export function ping(win = false, warning = false) {
+  if (!ac || prefs.muteAll || !prefs.sound || document.hidden || (warning && !prefs.warnings))
+    return
+  note(warning ? 620 : win ? 523 : 420, 0.13, 0, 0.085 * prefs.volume, ac.destination)
+  if (win) note(784, 0.21, 0.09, 0.08 * prefs.volume, ac.destination)
+}
+export function audioScene(inGame) {
+  gameplay = inGame
+  audioPrefs()
 }
 export function audioPrefs() {
-  clearInterval(music)
-  if (prefs.music && window.AudioContext) {
-    let i = 0
-    music = setInterval(() => {
-      if (!document.hidden) note([262, 330, 392, 330, 294, 349, 440, 349][i++ % 8], 0.3, 0, 0.035)
-    }, 560)
+  if (!ac) return
+  const track =
+    !document.hidden && prefs.music && !prefs.muteAll && (!gameplay || prefs.gameplayMusic)
+      ? gameplay
+        ? 'game'
+        : 'menu'
+      : ''
+  if (track === currentTrack) {
+    musicBus?.gain.setTargetAtTime(prefs.musicVolume, ac.currentTime, 0.05)
+    return
   }
+  currentTrack = track
+  clearInterval(loop)
+  if (musicBus) {
+    const old = musicBus
+    old.gain.setTargetAtTime(0, ac.currentTime, 0.055)
+    setTimeout(() => old.disconnect(), 450)
+    musicBus = null
+  }
+  if (!track) return
+  musicBus = ac.createGain()
+  musicBus.connect(ac.destination)
+  musicBus.gain.value = 0
+  musicBus.gain.setTargetAtTime(prefs.musicVolume, ac.currentTime, 0.1)
+  beat = 0
+  const tick = () => {
+    const tune = gameplay ? play : menu,
+      index = beat++ % tune.length
+    if (tune[index]) note(hz(tune[index]), 0.36, 0, 0.13, musicBus, 'triangle')
+    if (!(index % 4))
+      note(
+        hz((gameplay ? [48, 53, 51, 53] : [48, 43, 45, 43])[Math.floor(index / 8)]),
+        0.62,
+        0,
+        0.16,
+        musicBus,
+      )
+  }
+  tick()
+  loop = setInterval(tick, gameplay ? 350 : 290)
 }
+function unlock() {
+  const Audio = window.AudioContext || window.webkitAudioContext
+  if (!Audio) return
+  ac ??= new Audio()
+  if (ac.state !== 'running')
+    ac.resume()
+      .then(audioPrefs)
+      .catch(() => {})
+  else audioPrefs()
+}
+for (const event of ['pointerup', 'keydown', 'touchend'])
+  document.addEventListener(event, unlock, { passive: true })
+document.addEventListener('visibilitychange', audioPrefs)
 const icons = {
   play: 'M8 4l12 8-12 8z',
   join: 'M13 5h6v14h-6 M3 12h12m-5-5 5 5-5 5',
