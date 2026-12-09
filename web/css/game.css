@@ -1577,3 +1577,10 @@ dialog:has(.expanded-picture) {
     flex-basis: 100%;
   }
 }
+
+.lobby-share-slot {
+  min-height: 44px;
+}
+.lobby-grid {
+  overflow-anchor: none;
+}
