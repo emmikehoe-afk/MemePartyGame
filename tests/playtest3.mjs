@@ -61,12 +61,21 @@ try {
       },
       { setting, value, code },
     )
-    const stable = await locator.evaluate(
-      (el, y) =>
-        el === window.lastSetting && document.activeElement === el && Math.abs(scrollY - y) <= 1,
+    await host.locator('#roomSettings[aria-busy=false]').waitFor({ state: 'attached' })
+    const stability = await locator.evaluate(
+      (el, y) => ({
+        same: el === window.lastSetting,
+        focused: document.activeElement === el,
+        focus: document.activeElement?.dataset.setting,
+        before: y,
+        after: scrollY,
+      }),
       data.y,
     )
-    assert.ok(stable, 'Focus, identity or scroll changed for ' + setting)
+    assert.ok(
+      stability.same && stability.focused && Math.abs(stability.before - stability.after) <= 1,
+      setting + ' ' + JSON.stringify(stability),
+    )
   }
   await change('mode', 'topics')
   await change('topics', 'A very urgent sandwich')
