@@ -450,6 +450,7 @@ async function drawRoom(force = false) {
     actions.innerHTML =
       button('pause', r.paused ? 'Resume' : 'Pause game') + button('end', 'End game')
     $('#pause').onclick = guard(() => command('pause'))
+    if (r.phase === 'results') $('.page-title').append($('#pause'))
     $('#end').onclick = guard(
       () => confirm('End this match and show the final scores?') && command('end'),
     )
@@ -1241,6 +1242,13 @@ function roundHistory() {
         .join('') +
       '</select></label><div id="pastResults"></div>',
     (d) => {
+      d.addEventListener(
+        'close',
+        () => {
+          if (!d.open && $('#pastResults', d)) d.replaceChildren()
+        },
+        { once: true },
+      )
       const select = $('#pastRound', d),
         content = $('#pastResults', d)
       select.value = snapshot.history.at(-1).round
