@@ -22,6 +22,7 @@ export function recoverMembers(state, map, now = Date.now()) {
   state.banned = state.banned.map(id)
   state.roster = state.roster.map(id)
   state.assign = keys(state.assign)
+  if (state.previous) state.previous = keys(state.previous)
   if (state.shuffles) state.shuffles = keys(state.shuffles)
   for (const f of state.photos) f.owner = id(f.owner)
   for (const c of state.cards) {
