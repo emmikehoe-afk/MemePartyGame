@@ -1,0 +1,12 @@
+node_modules/
+backups/*
+!backups/.gitkeep
+.private/
+.env*
+!.env.example
+dist/
+.DS_Store
+._*
+supabase/.temp/
+supabase/.branches/
+test-results/

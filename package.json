@@ -1,0 +1,14 @@
+{
+  "name": "meme-party-game",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "start": "node scripts/server.js",
+    "test": "node --test tests/*.test.js",
+    "build": "node scripts/build.js"
+  }
+}
