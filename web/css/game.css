@@ -1458,3 +1458,122 @@ dialog:has(.expanded-picture) {
 .gallery .result-card .enlarge {
   margin-inline-start: 8px;
 }
+
+.meme-navigation {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin: 10px 0 4px;
+}
+.meme-navigation button {
+  min-height: 44px;
+  flex: 1 1 9rem;
+}
+.podium {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr) minmax(0, 1fr);
+  gap: clamp(5px, 2.3vw, 24px);
+  align-items: end;
+  text-align: center;
+  margin: 22px auto 16px;
+  max-width: 840px;
+}
+.podium-player {
+  min-width: 0;
+  display: grid;
+  justify-items: center;
+  align-content: end;
+  gap: 7px;
+  border: 2px solid var(--medal);
+  padding: 9px 3px clamp(10px, 2vw, 20px);
+  border-radius: 14px;
+  background: var(--white);
+  box-shadow: 0 5px 0 var(--medal);
+}
+.podium-1 {
+  grid-column: 2;
+  grid-row: 1;
+  --medal: #c3912d;
+  --portrait: clamp(55px, 12vw, 112px);
+  animation: podium-rise 0.45s ease-out;
+}
+.podium-2 {
+  grid-column: 1;
+  grid-row: 1;
+  --medal: #8e99aa;
+  --portrait: clamp(45px, 10vw, 88px);
+}
+.podium-3 {
+  grid-column: 3;
+  grid-row: 1;
+  --medal: #b77858;
+  --portrait: clamp(37px, 8.5vw, 72px);
+}
+.podium-player .avatar {
+  width: var(--portrait);
+  height: var(--portrait);
+  border: 3px solid var(--medal);
+}
+.podium-place {
+  color: var(--ink);
+  background: color-mix(in srgb, var(--medal) 23%, var(--white));
+  border-radius: 25px;
+  padding: 2px 8px;
+  font:
+    800 clamp(0.91rem, 2.5vw, 1.3rem) Club,
+    sans-serif;
+}
+.podium-name {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  font-size: clamp(0.8rem, 2.4vw, 1.15rem);
+}
+.podium-score,
+.rank-byline strong {
+  font:
+    800 clamp(1rem, 3.4vw, 2rem) / 1 Club,
+    sans-serif;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.podium-1 .podium-score {
+  font-size: clamp(1.13rem, 4.3vw, 2.65rem);
+}
+.podium-score span,
+.rank-byline strong span {
+  font-size: 0.54em;
+}
+.rank-byline {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  flex: 1;
+}
+.rank-byline > span {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+@keyframes podium-rise {
+  from {
+    transform: translateY(10px) scale(0.96);
+    opacity: 0.55;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+#pastResults {
+  margin-top: 14px;
+}
+
+@media (max-width: 550px) {
+  .meme-navigation button {
+    flex: 1 1 0;
+  }
+  .meme-navigation button:last-child:nth-child(3) {
+    flex-basis: 100%;
+  }
+}
