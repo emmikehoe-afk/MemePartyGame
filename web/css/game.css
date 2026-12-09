@@ -1229,6 +1229,25 @@ summary {
   color: #342a32;
   min-height: 44px;
 }
+.steps .sticker,
+.gallery small .sticker {
+  display: inline-block;
+  width: 23px;
+  height: 23px;
+  vertical-align: middle;
+}
+@supports (transition-behavior: allow-discrete) {
+  dialog {
+    opacity: 0;
+    transition:
+      opacity 0.12s,
+      display 0.12s allow-discrete,
+      overlay 0.12s allow-discrete;
+  }
+  dialog[open] {
+    opacity: 1;
+  }
+}
 .buddy-button .sticker {
   height: 38px;
   width: 38px;
