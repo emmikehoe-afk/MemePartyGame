@@ -1,6 +1,11 @@
 # Supabase and GitHub Pages
 Use a dedicated Supabase Free project. The browser uses only its URL and public publishable or legacy anon key. The Edge Function obtains the service-role key from Supabase's private runtime. The function validates each bearer token with Auth before accessing the database or bucket.
 
+## Current deployment
+The production game is [Caption Club on GitHub Pages](https://emmikehoe-afk.github.io/MemePartyGame/). Its Supabase Free project is `vyrbzimzzgcncvapwrup` in the Caption Club organization. GitHub Actions builds its public configuration from repository variables. The Passport server uses the local configuration in `web/config.js`.
+
+The initial room migration was applied in the project's SQL Editor. The deployed `party` function contains the same five source modules as this checkout, with the shared files beside `index.ts` and its relative import adjusted. The function validates the current player's token with Supabase Auth. The legacy JWT gateway setting is disabled. To adopt CLI migration tracking on this existing project, check that the migration objects match the file, then record `202612080001` as applied with the CLI's migration repair command before pushing later migrations. The following setup is for a fresh project.
+
 ## Supabase
 1. Create or select a free project in your Supabase account. Enable anonymous sign-ins in Authentication. The hosted setting must be enabled in the dashboard even though local CLI configuration also enables it. [Anonymous sign-ins](https://supabase.com/docs/guides/auth/auth-anonymous)
 2. With the Supabase CLI installed and your account signed in, open the Passport project and run the following against the dedicated project.
@@ -16,7 +21,7 @@ supabase functions deploy party
 4. Copy the project's URL and publishable key from the dashboard. A local cloud-backed preview may set those two values in `web/config.js`. Empty values select the local Node server. [Edge deployment](https://supabase.com/docs/guides/functions/deploy)
 
 ## GitHub
-The intended repository is `emmikehoe-afk/MemePartyGame`. Create an empty repository under the correct account. GitHub Free supports Pages in public repositories. The repository contains the game source and metadata. The frontend bundles its browser software dependencies. Private photos, room databases, snapshots, credentials and test output are excluded from Git. [GitHub Pages availability](https://docs.github.com/en/pages/getting-started-with-github-pages/what-is-github-pages)
+The production repository is `emmikehoe-afk/MemePartyGame`. Create an empty repository under the correct account. GitHub Free supports Pages in public repositories. The repository contains the game source and metadata. The frontend bundles its browser software dependencies. Private photos, room databases, snapshots, credentials and test output are excluded from Git. [GitHub Pages availability](https://docs.github.com/en/pages/getting-started-with-github-pages/what-is-github-pages)
 
 An authenticated GitHub CLI can create and push the verified checkout in one command on the first publication:
 

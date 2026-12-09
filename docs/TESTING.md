@@ -35,5 +35,10 @@ deno check --no-config --no-lock supabase/functions/party/index.ts
 
 Browser scripts import Playwright. Install its matching Chromium headless shell and WebKit test browsers. Set `PLAYWRIGHT_MODULE` to an absolute Playwright ESM entry when using an external tooling install. Set `PLAYWRIGHT_BROWSERS_PATH` if the test browsers live outside the normal cache. PostgreSQL tests accept `PGLITE_MODULE` pointing to PGlite's ESM entry. `TEST_URL` can point browser checks at another local server. The network harness expects the local API. The media test needs internet access to Imgflip.
 
+## Hosted release
+The GitHub Pages build and deployment succeeded. Independent host and phone-sized guest browser sessions played through a custom animated-GIF match on the hosted site, restored a draft across refresh, awarded Buddies, reached the expected final score, downloaded the gallery, returned to the lobby and restored a pack and layout. A separate live test subscribed to an authorized Postgres change through Supabase Realtime and checked private photo access before joining, during membership, after leaving and after removal. Direct bucket reads by a nonmember were denied.
+
+To repeat the hosted privacy check, set `TEST_URL=https://emmikehoe-afk.github.io/MemePartyGame/` and run `node tests/hosted.mjs` with Playwright available. The test creates synthetic anonymous players and removes its test photo.
+
 ## Still requires external validation
-A hosted Supabase project is needed to exercise anonymous Auth, Edge, Realtime subscriptions, managed private Storage, cloud backup/restore and actual free-tier limits together. GitHub Pages publication requires an authorized repository. Native iOS and Android keyboards, physical device performance, long background suspension and real wide-area packet loss remain unverified. Browser-emulated device sizes and request jitter cover only part of those conditions.
+An administrative cloud restore into a second fresh project and sustained free-tier load have not been rehearsed. Native iOS and Android keyboards, physical device performance, long background suspension and real wide-area packet loss remain unverified. Browser-emulated device sizes and request jitter cover only part of those conditions.

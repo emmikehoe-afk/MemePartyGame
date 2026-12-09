@@ -14,8 +14,9 @@ Master checkout: /Volumes/My Passport/MemePartyGame.
 - [x] Prepare and test the static Pages artifact at a repository subpath.
 - [x] Run local multi-room, browser, SQL, private-media, restart and mobile viewport checks.
 - [x] Verify the final Git bundle, local SQLite snapshot, restored copy and external project path.
-- [ ] Publish the source repository and Pages deployment with account access.
-- [ ] Verify a hosted Supabase match, private Storage and cloud disaster recovery against a real project.
+- [x] Publish the source to emmikehoe-afk/MemePartyGame and verify the Pages workflow and live site.
+- [x] Complete a hosted Supabase match, receive a Realtime notification and verify room-scoped private Storage enforcement.
+- [ ] Rehearse an administrative cloud backup and restore against a separate fresh Supabase project.
 - [ ] Validate physical phone keyboards and WAN conditions.
 
 See TESTING.md for the scope of the evidence, and ARCHITECTURE.md for rule decisions.
