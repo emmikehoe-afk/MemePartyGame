@@ -9,7 +9,7 @@ import {
   prefs,
   savePrefs,
   ping,
-  audioScene,
+  clockCue,
   download,
 } from './common.js'
 import { sticker, avatar, cropTools, preferences } from './club.js'
@@ -131,7 +131,6 @@ function help() {
 function home() {
   editingLocked = false
   page = 'home'
-  audioScene(false)
   root.ondrop = null
   root.ondragover = null
   disposeStudio()
@@ -293,7 +292,6 @@ async function accept(r, force = false, notification = false) {
   const old = room
   room = r
   page = 'room'
-  audioScene(!['lobby', 'final'].includes(r.phase))
   offset = r.now - Date.now()
   sessionStorage.setItem('mpg-room', r.code)
   if (watchCode !== r.code) {
@@ -308,7 +306,16 @@ async function accept(r, force = false, notification = false) {
     editingLocked = false
     if (old?.phase === 'caption')
       sessionStorage.removeItem(['mpg-draft', old.code, old.match, old.round, old.me].join(':'))
-    if (r.phase === 'results' || r.phase === 'final') ping(true)
+    if (
+      old?.deadline &&
+      !old.paused &&
+      r.now >= old.deadline &&
+      r.now - old.deadline < 1200 &&
+      ['caption', 'voting'].includes(old.phase)
+    )
+      warn(old, 0)
+    if (old && r.phase === 'results') clockCue('results', 0)
+    else if (r.phase === 'final') ping(true)
   }
   await drawRoom(force)
   if (notification) return
@@ -327,19 +334,27 @@ async function accept(r, force = false, notification = false) {
     ),
   )
 }
+function warn(r, seconds) {
+  const key = 'mpg-warnings:' + r.code + ':' + r.stamp
+  const lowest = Number(sessionStorage.getItem(key) ?? Infinity)
+  if (seconds < lowest) {
+    sessionStorage.setItem(key, String(seconds))
+    clockCue(r.phase, seconds)
+  }
+}
 function countdown() {
   if (!room) return
   const n = $('#time')
   const seconds = Math.max(0, Math.ceil((room.deadline - (Date.now() + offset)) / 1000))
   const limit = room.phase === 'caption' ? 10 : room.phase === 'voting' ? 3 : 0
-  if (room.deadline && !room.paused && seconds > 0 && seconds <= limit) {
-    const key = 'mpg-warnings:' + room.code + ':' + room.stamp
-    const lowest = Number(sessionStorage.getItem(key) || Infinity)
-    if (seconds < lowest) {
-      sessionStorage.setItem(key, String(seconds))
-      ping(false, true)
-    }
-  }
+  if (
+    limit &&
+    room.deadline &&
+    !room.paused &&
+    seconds <= limit &&
+    Date.now() + offset - room.deadline < 1200
+  )
+    warn(room, seconds)
   if (n) n.textContent = room.paused ? 'Paused' : room.deadline ? seconds + 's' : 'Untimed'
   const ballotTime = $('#voteTime')
   if (ballotTime && n) ballotTime.textContent = n.textContent
@@ -369,6 +384,8 @@ async function drawRoom(force = false) {
     return
   }
   version = key
+  ballotObserver?.disconnect()
+  measureBallot = null
   const seq = ++ticket
   navStyle()
   root.ondrop = null
@@ -395,7 +412,9 @@ async function drawRoom(force = false) {
     '</div><h1>' +
     heading +
     '</h1></div>' +
-    (r.phase !== 'lobby' && r.phase !== 'final' ? '<span class="timer" id="time"></span>' : '') +
+    (r.phase !== 'lobby' && r.phase !== 'final' && (r.phase !== 'results' || r.deadline)
+      ? '<span class="timer" id="time"></span>'
+      : '') +
     '</div><div id="game"></div><div class="room-actions" style="margin-top:18px"></div>'
   countdown()
   const game = $('#game'),
@@ -687,7 +706,7 @@ async function lobby(el, r, seq) {
       ['negative', 'Allow downvotes'],
       ['buddy', 'Enable Meme Buddy'],
       ['progress', 'Show vote progress'],
-      ['family', 'English family filter'],
+      ['family', 'Filter nicknames and lobby text'],
       ['unlocked', 'Allow submission edits'],
     ]
       .map((x) => check(...x))
@@ -957,6 +976,30 @@ async function caption(el, r, seq) {
   }
   await launch(t, draft?.boxes)
 }
+let ballotObserver, measureBallot
+const queueBallotSize = () => requestAnimationFrame(() => measureBallot?.())
+window.addEventListener('resize', queueBallotSize)
+window.visualViewport?.addEventListener('resize', queueBallotSize)
+function fitBallot(el) {
+  const panel = $('.voting', el),
+    dock = $('.vote-dock', el),
+    title = $('h2', panel)
+  const measure = () => {
+    const height = window.visualViewport?.height || innerHeight
+    const creditHeight =
+      ($('.credit', panel)?.offsetHeight || 0) + ($('.enlarge', panel)?.offsetHeight || 0)
+    const margin = 2 * parseFloat(getComputedStyle(panel).paddingTop) + 40
+    panel.style.setProperty(
+      '--media-height',
+      Math.max(60, height - dock.offsetHeight - title.offsetHeight - creditHeight - margin) + 'px',
+    )
+  }
+  ballotObserver?.disconnect()
+  measureBallot = measure
+  ballotObserver = new ResizeObserver(queueBallotSize)
+  for (const part of [dock, title]) ballotObserver.observe(part)
+  measure()
+}
 async function voting(el, r, seq) {
   const c = r.card
   el.innerHTML =
@@ -964,15 +1007,19 @@ async function voting(el, r, seq) {
     (r.cursor + 1) +
     ' of ' +
     r.count +
-    '</h2><div class="picture" id="reveal" tabindex="0" aria-label="Scroll to inspect this meme"></div>' +
+    '</h2><div class="picture" id="reveal"></div>' +
     credit(c.template) +
     '<div class="vote-dock"><small class="vote-clock">Time left <b id="voteTime"></b></small><div id="ballot"></div></div></section>'
+  fitBallot(el)
   countdown()
   if (c.template) {
     try {
       const src = await mediaURL(c.template, r.code)
       if (seq !== ticket) return
-      $('#reveal', el).append(stage(c.template, src, c.boxes))
+      const reveal = $('#reveal', el)
+      reveal.append(stage(c.template, src, c.boxes))
+      enlargeControl(reveal, c.template, src, c.boxes)
+      queueBallotSize()
     } catch {
       if (seq === ticket) $('#reveal', el).textContent = 'Photo unavailable'
     }
@@ -985,6 +1032,18 @@ async function voting(el, r, seq) {
     return
   }
   ballot(box, room)
+}
+function enlargeControl(target, t, src, boxes) {
+  const b = document.createElement('button')
+  b.type = 'button'
+  b.className = 'enlarge'
+  b.textContent = 'Enlarge meme'
+  if (target.classList.contains('gallery-picture')) target.closest('article').append(b)
+  else target.after(b)
+  b.onclick = () =>
+    modal(t.name || 'Full meme', '<div class="expanded-picture"></div>', (d) => {
+      $('.expanded-picture', d).append(stage(t, src, boxes))
+    })
 }
 function ballot(box, r) {
   const c = r.card
@@ -1121,7 +1180,7 @@ async function results(el, r, seq) {
       ? '<p>Overall · ' + sorted.map((p) => esc(p.name) + ' ' + p.score).join(' · ') + '</p>'
       : '') +
     '</section><section class="panel"><div class="sectionline"><h2>' +
-    (final ? 'Match gallery' : 'Round gallery') +
+    (final ? 'Match gallery' : relaxed ? 'Round gallery' : 'Ranked memes') +
     '</h2>' +
     (rows.length ? button('zip', 'Download gallery ZIP') : '') +
     '</div><div class="gallery" style="margin-top:14px"></div></section><div class="room-actions" style="margin-top:15px">' +
@@ -1161,39 +1220,57 @@ async function results(el, r, seq) {
     ['advance', 'next'],
   ])
     if ($('#' + id, el)) $('#' + id, el).onclick = guard(() => command(op))
-  const high = Math.max(...rows.map((c) => c.cardScore))
-  for (const c of rows) {
+  if (!final && !relaxed) rows.sort((a, b) => b.cardScore - a.cardScore || a.id.localeCompare(b.id))
+  if (!final) {
+    const standings = $('.celebrate', el),
+      wrap = document.createElement('details')
+    wrap.className = 'score-summary'
+    wrap.innerHTML = '<summary>Player standings</summary>'
+    $('.gallery', el).closest('section').after(wrap)
+    wrap.append(standings)
+  }
+  let place = 0
+  for (const [index, c] of rows.entries()) {
+    if (!index || c.cardScore !== rows[index - 1].cardScore) place = index + 1
     const a = document.createElement('article')
     $('.gallery', el).append(a)
+    const player = r.players.find((p) => p.id === c.author) || { avatar: 0 }
+    const placeLabel = final ? 'Round ' + c.round : relaxed ? 'Reveal ' + (index + 1) : '#' + place
+    a.className = 'result-card' + (!final && !relaxed && place === 1 ? ' winner' : '')
     a.innerHTML =
-      '<div class="gallery-picture" tabindex="0" aria-label="Scroll to inspect this meme"></div><strong>' +
-      esc(who(c.author)) +
-      '</strong><small>Round ' +
-      c.round +
+      '<div class="result-byline"><b class="place">' +
+      placeLabel +
+      '</b>' +
+      avatar(player) +
+      '<strong>' +
+      esc(c.creatorName || who(c.author)) +
+      '</strong></div><div class="gallery-picture"></div>' +
       (relaxed
         ? ''
-        : ' · ' +
-          c.cardScore +
-          ' meme pts' +
-          (final && c.cardScore === high ? ' · Highest scoring' : '')) +
-      '</small>' +
-      (!relaxed
-        ? '<small>↑ ' +
+        : '<div class="meme-score">' +
+          c.cardScore.toLocaleString() +
+          ' <span>points</span></div><div class="buddy-line">' +
+          (c.buddyNames?.length
+            ? '<b>Meme Buddies</b> ' +
+              c.buddyNames
+                .map((name) => '<span>' + sticker('buddy') + esc(name) + '</span>')
+                .join(' ')
+            : c.received
+              ? 'Buddy names unavailable for this earlier round'
+              : 'No Meme Buddies') +
+          '</div><details class="score-details"><summary>Score details</summary><small>Up ' +
           c.up +
           ' · Meh ' +
           c.meh +
-          ' · ↓ ' +
+          ' · Down ' +
           c.down +
           '<br>Base ' +
           c.base +
-          ' · ' +
-          sticker('buddy') +
-          ' Buddies received +' +
+          ' · Received Buddy points ' +
           c.received +
-          ' · Buddy pick ' +
+          ' · Creator’s separate Buddy pick bonus ' +
           c.bonus +
-          '</small>'
-        : '') +
+          '</small></details>') +
       (c.template ? '<button>Download meme</button>' : '<small>Shared photo removed</small>')
     if (c.template) {
       const b = $('button', a)
@@ -1207,13 +1284,16 @@ async function results(el, r, seq) {
       })
       mediaURL(c.template, r.code)
         .then((src) => {
-          if (seq === ticket) $('.gallery-picture', a).append(stage(c.template, src, c.boxes))
+          if (seq !== ticket) return
+          const display = $('.gallery-picture', a)
+          display.append(stage(c.template, src, c.boxes))
+          enlargeControl(display, c.template, src, c.boxes)
         })
         .catch(() => ($('.gallery-picture', a).textContent = 'Photo unavailable'))
       a.insertAdjacentHTML('beforeend', credit(c.template))
     }
   }
-  if (rows.length > 1) {
+  if (final && rows.length > 1) {
     let index = 0
     const gallery = $('.gallery', el),
       cards = [...gallery.children],
@@ -1224,7 +1304,8 @@ async function results(el, r, seq) {
     gallery.before(nav)
     function select(next) {
       index = next
-      cards.forEach((a, i) => (a.hidden = i !== index))
+      if (next !== 0 || nav.dataset.ready) cards[index].scrollIntoView({ block: 'start' })
+      nav.dataset.ready = '1'
       $('span', nav).textContent = index + 1 + ' / ' + cards.length
       $('#prevEntry', nav).disabled = index === 0
       $('#nextEntry', nav).disabled = index === cards.length - 1

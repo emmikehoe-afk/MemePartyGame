@@ -5,11 +5,11 @@ import {
   put,
   del,
   transform,
-  importPhoto,
+  preparePhoto,
   exportLibrary,
   restoreLibrary,
-  detect,
 } from './library.js'
+import { photoInput, photoHelp } from './photo-input.js'
 import { layoutRecord } from './layout-file.js'
 import { catalog } from './api.js'
 import { editor, layout, credit } from './editor.js'
@@ -88,7 +88,7 @@ export async function choosePhoto(callback, { allowUpload = true } = {}) {
       '</div>' +
       (!list.length ? '<p>Your photo library is empty.</p>' : '') +
       (allowUpload
-        ? '<label class="button">Import a new photo<input type="file" class="sr" accept="image/jpeg,image/png,image/webp,image/gif"></label>'
+        ? '<label class="photo-upload">Upload photo<input type="file"></label>' + photoHelp
         : ''),
     (d) => {
       $$('[data-p]', d).forEach(
@@ -98,14 +98,63 @@ export async function choosePhoto(callback, { allowUpload = true } = {}) {
             await callback(list[+b.dataset.p])
           })),
       )
-      if ($('input', d))
-        $('input', d).onchange = guard(async (e) => {
-          if (e.target.files[0]) {
-            const p = await importPhoto(e.target.files[0], ps[0].id)
-            d.close()
-            await callback(p)
+      const input = $('input', d)
+      if (input)
+        photoInput(input, d, (files) =>
+          reviewPhotos(files, ps, ps[0].id, async ([p]) => callback(p)),
+        )
+    },
+  )
+}
+async function reviewPhotos(files, ps, pack, done) {
+  const valid = [],
+    errors = []
+  for (const f of files) {
+    try {
+      valid.push(await preparePhoto(f))
+    } catch (e) {
+      errors.push((f.name || 'Image') + ' — ' + e.message)
+    }
+  }
+  modal(
+    'Review photos',
+    '<div class="choose-grid">' +
+      valid
+        .map(
+          (p) =>
+            '<figure><img src="' +
+            url(p.thumb) +
+            '" alt=""><figcaption>' +
+            esc(p.name) +
+            '</figcaption></figure>',
+        )
+        .join('') +
+      '</div><p role="status">' +
+      esc(errors.join(' · ')) +
+      '</p><label>Destination pack<select id="dest">' +
+      packOptions(ps, pack) +
+      '</select></label><button id="confirmImport" class="primary wide" ' +
+      (!valid.length ? 'disabled' : '') +
+      '>Import ' +
+      valid.length +
+      ' photo' +
+      (valid.length === 1 ? '' : 's') +
+      '</button>',
+    (d) => {
+      $('#confirmImport', d).onclick = guard(async (e) => {
+        const b = e.currentTarget
+        b.disabled = true
+        try {
+          for (const p of valid) {
+            p.pack = $('#dest', d).value
+            await put('photos', p)
           }
-        })
+          d.close()
+          await done(valid)
+        } finally {
+          b.disabled = false
+        }
+      })
     },
   )
 }
@@ -125,13 +174,15 @@ export async function studio(root, mode = 'studio', filters = {}) {
     (mode === 'packs'
       ? 'Organize the photos you bring to game night.'
       : 'Import photos, set captions and make them yours.') +
-    '</p></div><button class="primary" id="import">' +
+    '</p></div><label class="photo-upload" id="import">' +
     icon('upload') +
-    ' Import photos</button></div><section class="panel"><div class="toolbar"><label>Pack<select id="pack"><option value="">All packs</option>' +
+    ' Upload photos<input id="files" type="file" multiple></label></div>' +
+    photoHelp +
+    '<section class="panel"><div class="toolbar"><label>Pack<select id="pack"><option value="">All packs</option>' +
     packOptions(ps, lastPack) +
     '</select></label><button id="newpack">＋ New pack</button><label>Search<input type="search" id="search" placeholder="Photo name"></label><label>Sort<select id="sort"><option value="new">Newest</option><option value="name">Name</option><option value="old">Oldest</option></select></label><label class="check"><input type="checkbox" id="favorites"> Favorites</label></div><div class="pack-row"></div><div id="grid" class="photo-grid"></div><p class="small" id="usage"></p><div class="toolbar"><button id="batch">Delete selected</button><button id="backup">Export ' +
     (lastPack ? 'pack' : 'library') +
-    '</button><label class="button">Restore ZIP<input id="restore" class="sr" type="file" accept=".zip"></label><button id="templateStudio">Edit template layout</button><button id="exportLayouts">Export layouts</button><label class="button">Restore layouts<input id="restoreLayouts" class="sr" type="file" accept=".json"></label></div></section><input type="file" hidden id="files" multiple accept="image/jpeg,image/png,image/webp,image/gif">'
+    '</button><label class="button">Restore ZIP<input id="restore" class="sr" type="file" accept=".zip"></label><button id="templateStudio">Edit template layout</button><button id="exportLayouts">Export layouts</button><label class="button">Restore layouts<input id="restoreLayouts" class="sr" type="file" accept=".json"></label></div></section>'
   $('#search', root).value = search
   $('#sort', root).value = sort
   $('#favorites', root).checked = favorite
@@ -206,7 +257,7 @@ export async function studio(root, mode = 'studio', filters = {}) {
         icon('upload') +
         '<h3>' +
         (photos.length ? 'No matching photos' : 'Drop your photos here') +
-        '</h3><p>JPEG, PNG, WebP and animated GIF</p></div>'
+        '</h3><p>JPEG, PNG, WebP, animated GIF and browser-supported HEIC</p></div>'
     $$('[data-open]', root).forEach(
       (b) =>
         (b.onclick = guard(() =>
@@ -239,66 +290,12 @@ export async function studio(root, mode = 'studio', filters = {}) {
     favorite = e.target.checked
     grid()
   }
-  async function preview(files) {
-    if (!files.length) return
-    const valid = [],
-      errors = []
-    for (const f of files) {
-      try {
-        await detect(f)
-        valid.push(f)
-      } catch (e) {
-        errors.push(e.message)
-      }
-    }
-    modal(
-      'Import photos',
-      '<div class="choose-grid">' +
-        valid
-          .map(
-            (f) =>
-              '<figure><img src="' +
-              url(f) +
-              '" alt=""><figcaption>' +
-              esc(f.name) +
-              '</figcaption></figure>',
-          )
-          .join('') +
-        '</div><p>' +
-        esc(errors.join(' · ')) +
-        '</p><label>Destination pack<select id="dest">' +
-        packOptions(ps, lastPack) +
-        '</select></label><button id="confirmImport" class="primary wide" ' +
-        (!valid.length ? 'disabled' : '') +
-        '>Import ' +
-        valid.length +
-        ' photos</button>',
-      (d) => {
-        $('#confirmImport', d).onclick = guard(async (e) => {
-          e.target.disabled = true
-          try {
-            let count = 0
-            for (const f of valid) {
-              await importPhoto(f, $('#dest', d).value)
-              count++
-            }
-            d.close()
-            await refresh()
-            toast(count + ' photos imported')
-          } finally {
-            e.target.disabled = false
-          }
-        })
-      },
-    )
-  }
-  $('#import', root).onclick = () => $('#files', root).click()
-  $('#files', root).onchange = guard((e) => preview([...e.target.files]))
-  root.ondragover = (e) => e.preventDefault()
-  root.ondrop = guard((e) => {
-    e.preventDefault()
-    return preview([...e.dataTransfer.files])
-  })
+  photoInput($('#files', root), root, (files) =>
+    reviewPhotos(files, ps, lastPack, async (imported) => {
+      await refresh()
+      toast(imported.length + ' photos imported')
+    }),
+  )
   $('#batch', root).onclick = guard(async () => {
     if (!confirm('Delete ' + selected.size + ' local photos and their originals?')) return
     for (const id of selected) {

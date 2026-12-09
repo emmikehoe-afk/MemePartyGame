@@ -86,18 +86,22 @@ export function download(blob, name) {
 }
 let ac,
   musicBus,
-  loop,
-  beat = 0,
-  currentTrack = '',
-  gameplay = false
-const menu = [
-  72, 0, 76, 79, 0, 76, 74, 0, 71, 74, 77, 0, 74, 0, 71, 0, 69, 72, 76, 0, 79, 0, 76, 72, 67, 0, 71,
-  74, 0, 71, 69, 0,
+  duckBus,
+  scheduler,
+  nextBeat = 0,
+  beat = 0
+// Eight bars of original swung eighth notes. A plucked lead answers the bass on the offbeat.
+const hook = [
+  [76, 0, 79, 81, 0, 79, 76, 72],
+  [74, 0, 77, 0, 81, 79, 0, 74],
+  [76, 79, 0, 84, 83, 0, 79, 76],
+  [74, 0, 71, 74, 0, 67, 0, 71],
+  [76, 0, 79, 81, 0, 84, 83, 79],
+  [77, 74, 0, 77, 81, 0, 79, 77],
+  [76, 0, 72, 76, 79, 0, 74, 71],
+  [74, 0, 71, 67, 0, 71, 74, 0],
 ]
-const play = [
-  67, 0, 70, 72, 0, 0, 70, 0, 65, 0, 69, 72, 0, 69, 0, 0, 63, 0, 67, 70, 0, 0, 67, 0, 65, 0, 69, 0,
-  67, 0, 0, 0,
-]
+const roots = [48, 50, 45, 43, 48, 50, 48, 43]
 const hz = (midi) => 440 * 2 ** ((midi - 69) / 12)
 function note(freq, duration, delay, gain, dest, wave = 'sine') {
   if (!ac || ac.state !== 'running' || !gain) return
@@ -117,74 +121,112 @@ function note(freq, duration, delay, gain, dest, wave = 'sine') {
     g.disconnect()
   }
 }
-export function ping(win = false, warning = false) {
-  if (!ac || prefs.muteAll || !prefs.sound || document.hidden || (warning && !prefs.warnings))
-    return
-  note(warning ? 620 : win ? 523 : 420, 0.13, 0, 0.085 * prefs.volume, ac.destination)
-  if (win) note(784, 0.21, 0.09, 0.08 * prefs.volume, ac.destination)
+export function ping(win = false) {
+  if (!ac || prefs.muteAll || !prefs.sound || document.hidden) return
+  note(win ? 523 : 420, 0.13, 0, 0.1 * prefs.volume, ac.destination)
+  if (win) note(784, 0.2, 0.09, 0.11 * prefs.volume, ac.destination)
 }
-export function audioScene(inGame) {
-  gameplay = inGame
-  audioPrefs()
+export function clockCue(phase, seconds) {
+  if (
+    !ac ||
+    ac.state !== 'running' ||
+    prefs.muteAll ||
+    !prefs.sound ||
+    (phase !== 'results' && !prefs.warnings) ||
+    document.hidden
+  )
+    return
+  const volume = prefs.volume
+  if (!volume) return
+  const now = ac.currentTime
+  duckBus.gain.cancelScheduledValues(now)
+  duckBus.gain.setTargetAtTime(0.3, now, 0.018)
+  duckBus.gain.setTargetAtTime(1, now + 0.22, 0.1)
+  if (phase === 'results') {
+    ;[72, 76, 79, 84].forEach((m, i) =>
+      note(hz(m), 0.24, i * 0.085, 0.22 * volume, ac.destination, 'triangle'),
+    )
+  } else if (seconds === 0) {
+    note(phase === 'voting' ? 880 : 740, 0.17, 0, 0.3 * volume, ac.destination)
+    note(phase === 'voting' ? 554 : 988, 0.24, 0.12, 0.25 * volume, ac.destination)
+  } else {
+    const strong = seconds <= 3,
+      freq = strong
+        ? (phase === 'voting' ? 820 : 740) + (3 - seconds) * 85
+        : seconds <= 5
+          ? 698
+          : 620
+    note(freq, strong ? 0.19 : 0.16, 0, (strong ? 0.34 : 0.26) * volume, ac.destination, 'triangle')
+    if (strong) note(freq * 1.5, 0.1, 0.09, 0.18 * volume, ac.destination)
+  }
+}
+function schedule() {
+  if (ac.state !== 'running') return
+  const now = ac.currentTime,
+    step = 60 / 126 / 2
+  if (nextBeat < now) nextBeat = now + 0.015
+  while (nextBeat < now + 0.16) {
+    const bar = Math.floor(beat / 8) % 8,
+      i = beat % 8,
+      root = roots[bar],
+      delay = nextBeat - now + (i % 2 ? 0.026 : 0)
+    const melody = hook[bar][i]
+    if (melody) note(hz(melody), i === 0 ? 0.34 : 0.22, delay, 0.18, musicBus, 'triangle')
+    if (i === 0 || i === 3 || i === 6)
+      note(hz(root + (i === 3 ? 7 : 0)), 0.29, delay, 0.21, musicBus)
+    if (i === 2 || i === 6) {
+      note(hz(root + 12), 0.12, delay, 0.055, musicBus, 'triangle')
+      note(hz(root + 19), 0.14, delay, 0.052, musicBus, 'triangle')
+    }
+    if (i === 0 || i === 4) note(77, 0.075, delay, 0.11, musicBus)
+    if (i % 2) note(i === 7 ? 1780 : 1320, 0.042, delay, 0.035, musicBus, 'triangle')
+    beat++
+    nextBeat += step
+  }
 }
 export function audioPrefs() {
+  const enable = $('#enableAudio')
+  if (enable)
+    enable.hidden = !!(ac?.state === 'running' || prefs.muteAll || (!prefs.music && !prefs.sound))
   if (!ac) return
-  const track =
-    !document.hidden && prefs.music && !prefs.muteAll && (!gameplay || prefs.gameplayMusic)
-      ? gameplay
-        ? 'game'
-        : 'menu'
-      : ''
-  if (track === currentTrack) {
-    musicBus?.gain.setTargetAtTime(prefs.musicVolume, ac.currentTime, 0.05)
-    return
+  const active = !document.hidden && ac.state === 'running' && prefs.music && !prefs.muteAll
+  musicBus.gain.setTargetAtTime(active ? prefs.musicVolume : 0, ac.currentTime, 0.035)
+  if (active && !scheduler) {
+    nextBeat = ac.currentTime + 0.015
+    schedule()
+    scheduler = setInterval(schedule, 70)
   }
-  currentTrack = track
-  clearInterval(loop)
-  if (musicBus) {
-    const old = musicBus
-    old.gain.setTargetAtTime(0, ac.currentTime, 0.055)
-    setTimeout(() => old.disconnect(), 450)
-    musicBus = null
+  if (!active && scheduler) {
+    clearInterval(scheduler)
+    scheduler = null
   }
-  if (!track) return
-  musicBus = ac.createGain()
-  musicBus.connect(ac.destination)
-  musicBus.gain.value = 0
-  musicBus.gain.setTargetAtTime(prefs.musicVolume, ac.currentTime, 0.1)
-  beat = 0
-  const tick = () => {
-    const tune = gameplay ? play : menu,
-      bar = Math.floor(beat / tune.length) % 4,
-      index = beat++ % tune.length
-    const answer = [0, 0, -5, 0][bar]
-    if (tune[index]) note(hz(tune[index] + answer), 0.36, 0, 0.13, musicBus, 'triangle')
-    if (bar % 2 && index % 8 === 5) note(hz(tune[index - 1] || 72), 0.22, 0.12, 0.065, musicBus)
-    if (!(index % 4))
-      note(
-        hz((gameplay ? [48, 53, 51, 53] : [48, 43, 45, 43])[Math.floor(index / 8)] + answer),
-        0.62,
-        0,
-        0.16,
-        musicBus,
-      )
-  }
-  tick()
-  loop = setInterval(tick, gameplay ? 350 : 290)
 }
 function unlock() {
   const Audio = window.AudioContext || window.webkitAudioContext
-  if (!Audio) return
-  ac ??= new Audio()
-  if (ac.state !== 'running')
-    ac.resume()
-      .then(audioPrefs)
-      .catch(() => {})
+  if (!Audio || prefs.muteAll || (!prefs.music && !prefs.sound)) return
+  if (!ac) {
+    ac = new Audio()
+    musicBus = ac.createGain()
+    duckBus = ac.createGain()
+    musicBus.gain.value = 0
+    musicBus.connect(duckBus).connect(ac.destination)
+    ac.onstatechange = audioPrefs
+  }
+  if (ac.state !== 'running') ac.resume().then(audioPrefs).catch(audioPrefs)
   else audioPrefs()
 }
 for (const event of ['pointerup', 'keydown', 'touchend'])
   document.addEventListener(event, unlock, { passive: true })
-document.addEventListener('visibilitychange', audioPrefs)
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && ac) unlock()
+  audioPrefs()
+})
+window.addEventListener('pageshow', () => {
+  if (ac) unlock()
+  audioPrefs()
+})
+$('#enableAudio').onclick = unlock
+audioPrefs()
 const icons = {
   play: 'M8 4l12 8-12 8z',
   join: 'M13 5h6v14h-6 M3 12h12m-5-5 5 5-5 5',

@@ -54,12 +54,14 @@ export async function put(s, v) {
 }
 export const del = (s, id) => tx(s, 'delete', id)
 export async function detect(file) {
-  const b = new Uint8Array(await file.slice(0, 16).arrayBuffer()),
+  const b = new Uint8Array(await file.slice(0, 64).arrayBuffer()),
     s = String.fromCharCode(...b)
   if (s.startsWith('GIF87a') || s.startsWith('GIF89a')) return 'image/gif'
   if (s.startsWith('\x89PNG\r\n\x1a\n')) return 'image/png'
   if (b[0] === 255 && b[1] === 216 && b[2] === 255) return 'image/jpeg'
   if (s.startsWith('RIFF') && s.slice(8, 12) === 'WEBP') return 'image/webp'
+  if (s.slice(4, 8) === 'ftyp' && /heic|heix|hevc|hevx|mif1|msf1/.test(s.slice(8)))
+    return 'image/heif'
   throw Error('Unsupported file: ' + (file.name || 'image'))
 }
 export async function decoded(blob) {
@@ -80,7 +82,13 @@ const canvasBlob = (c, type = 'image/webp', q = 0.87) =>
   )
 export async function transform(blob, { turn = 0, crop = 1, cx = 0.5, cy = 0.5 } = {}) {
   const type = await detect(blob),
-    im = await decoded(blob)
+    im = await decoded(new Blob([blob], { type })).catch((error) => {
+      if (type === 'image/heif')
+        throw Error(
+          'This browser cannot decode this HEIC/HEIF photo. Export it as JPEG from Apple Photos.',
+        )
+      throw error
+    })
   try {
     const sw = Math.max(1, Math.round(im.width * crop)),
       sh = Math.max(1, Math.round(im.height * crop))
@@ -124,18 +132,16 @@ export async function transform(blob, { turn = 0, crop = 1, cx = 0.5, cy = 0.5 }
     URL.revokeObjectURL(im.src)
   }
 }
-export async function importPhoto(file, pack) {
-  const photo = {
+export async function preparePhoto(file) {
+  if (!file.size || file.size > 64 * 1024 * 1024) throw Error('Choose an image under 64 MiB')
+  return {
     id: uid(),
     name: file.name?.replace(/\.[^.]+$/, '') || 'Photo',
-    pack,
     favorite: false,
     original: file,
     created: Date.now(),
     ...(await transform(file)),
   }
-  await put('photos', photo)
-  return photo
 }
 export async function exportLibrary(pack) {
   const z = new JSZip(),

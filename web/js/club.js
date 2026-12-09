@@ -1,5 +1,7 @@
 import { $, $$, esc, prefs, savePrefs, audioPrefs, ping, modal, guard } from './common.js'
 
+import { photoInput, photoHelp } from './photo-input.js'
+import { detect } from './library.js'
 // Inked mitten stickers and animal faces use the same palette as the club avatars.
 export function sticker(kind) {
   const ink = '#252334'
@@ -47,7 +49,9 @@ export function cropTools(el, initial) {
     image,
     serial = 0
   el.innerHTML =
-    '<label>Upload Profile Picture<input type="file" accept="image/*"></label><div class="crop-tools"><canvas width="96" height="96" aria-label="Circular crop preview"></canvas><div class="sliders"></div></div><button type="button" class="remove-portrait">Remove picture</button>'
+    '<label>Upload Profile Picture<input type="file" accept="image/*"></label>' +
+    photoHelp +
+    '<div class="crop-tools"><canvas width="96" height="96" aria-label="Circular crop preview"></canvas><div class="sliders"></div></div><button type="button" class="remove-portrait">Remove picture</button>'
   const canvas = $('canvas', el),
     ctx = canvas.getContext('2d'),
     file = $('input', el)
@@ -88,6 +92,8 @@ export function cropTools(el, initial) {
     display()
   }
   function clear() {
+    const save = el.closest('form')?.querySelector('button.primary')
+    if (save) save.disabled = false
     serial++
     image = null
     value = ''
@@ -102,14 +108,17 @@ export function cropTools(el, initial) {
     }
     prev.src = value
   }
-  file.onchange = guard(async () => {
-    const f = file.files[0]
+  photoInput(file, el, async ([f]) => {
     if (!f) return
     if (f.size > 20 * 1024 * 1024) throw Error('Choose a photo under 20 MiB')
     const attempt = ++serial,
-      url = URL.createObjectURL(f),
-      source = new Image()
+      save = el.closest('form')?.querySelector('button.primary')
+    if (save) save.disabled = true
+    let url
     try {
+      const type = await detect(f),
+        source = new Image()
+      url = URL.createObjectURL(new Blob([f], { type }))
       source.src = url
       await source.decode()
       if (serial !== attempt) return
@@ -117,9 +126,12 @@ export function cropTools(el, initial) {
       sliders.forEach((s, i) => (s.value = i ? 50 : 0))
       paint()
     } catch {
-      throw Error('This device could not open that photo. Try JPEG, PNG or WebP.')
+      throw Error(
+        'This device could not open that photo. Export a JPEG from Photos, or choose a PNG, WebP or GIF.',
+      )
     } finally {
-      URL.revokeObjectURL(url)
+      if (url) URL.revokeObjectURL(url)
+      if (save && serial === attempt) save.disabled = false
     }
   })
   sliders.forEach((s) => (s.oninput = paint))
@@ -169,7 +181,6 @@ export function preferences(openProfile) {
       '<label class="check"><input type="checkbox" id="muteMusic" ' +
       (!prefs.music ? 'checked' : '') +
       '> Mute music</label>' +
-      check('gameplayMusic', 'Music during gameplay') +
       check('sound', 'Sound effects') +
       check('warnings', 'Countdown warnings') +
       range('musicVolume', 'Music volume') +
