@@ -128,6 +128,12 @@ function finishRound(r, t) {
     earned[id] = (rows.find((c) => c.author === id)?.cardScore || 0) + (bonuses[id] || 0)
     if (p) p.score += earned[id]
   }
+  for (const row of rows) {
+    const card = r.cards.find((c) => c.id === row.id)
+    row.creatorName = get(r, row.author)?.name || 'Former player'
+    row.buddyNames = card.buddies.map((id) => get(r, id)?.name || 'Former player')
+  }
+  rows.sort((a, b) => b.cardScore - a.cardScore || a.id.localeCompare(b.id))
   r.history.push({ round: r.round, rows, bonuses, earned, topic: r.topic })
   r.phase = 'results'
   r.deadline = r.settings.auto ? t + r.settings.results * 1000 : 0
@@ -315,7 +321,7 @@ export function act(r, id, a, t = Date.now()) {
       [...r.pool, ...r.photos].some((x) => x.id === a.template),
       'Template was removed',
     )
-    const caption = boxes(a.boxes, r.settings.family).filter((b) => b.text)
+    const caption = boxes(a.boxes).filter((b) => b.text)
     const card = {
       id: existing?.id || uuid(),
       author: id,
@@ -434,7 +440,13 @@ export function project(r, id, t = Date.now()) {
     now: t,
     paused: r.paused,
     players: r.players
-      .filter((p) => !p.gone || p.score || r.roster.includes(p.id))
+      .filter(
+        (p) =>
+          !p.gone ||
+          p.score ||
+          r.roster.includes(p.id) ||
+          r.history.some((h) => h.rows.some((c) => c.author === p.id)),
+      )
       .map(({ seen, gone, ...p }) => ({ ...p, online: !gone && t - seen < STALE })),
     prefetch: r.phase === 'intermission' ? media(r.cards[r.cursor]?.template) : null,
     shuffles: r.shuffles?.[id] || 0,
