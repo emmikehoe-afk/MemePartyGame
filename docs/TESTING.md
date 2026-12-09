@@ -61,3 +61,10 @@ Studio and media checks passed for import, rotation, crop, duplicate, export, la
 Run the browser regressions with the existing Playwright setup using `tests/browser.mjs`, `tests/qol.mjs`, `tests/audio.mjs` and `tests/photo-input.mjs`. To exercise HEIC locally, place a test image at `test-results/import-fixture.heic`.
 
 On the public Pages game, two browsers completed a custom GIF match and confirmed matching ranked galleries, creator portraits, Buddy names and 1,515-point player totals. Three hosted browsers exercised shuffle, private tall photos, timed voting and a 0 / 0 / −490 result with places #1 / #1 / #3. The hosted authorization test passed for Realtime, member-only reads, leave revocation and removed photos. A two-player untimed Relaxed match also completed on the restarted Passport server. SQLite restart persistence and the PostgreSQL migration, permission and concurrency checks passed.
+
+## Third playtest
+
+- The rule suite exercises independent Buddy awards, eligibility and duplicate protection, disconnected voters, deadline clamping at 15, 8, 4, 3, 2 and 1 seconds, pause, synchronized reveal buffers and automatic match completion.
+- Four simultaneous browsers completed two rounds through final results and opened the previous round's gallery during play. The browser checks assert stable settings elements, focus and scroll, centered winning portrait, left and right podium places, inline fourth place, and all eight gallery submissions. The layouts cover desktop, tablet, small phone and phone landscape.
+- Chromium and WebKit played uploaded GIFs through the caption editor without input. The media test also sampled two different Imgflip clips autoplaying through the game viewer. Custom pack, avatar, dark mode and download tests ran in both engines.
+- Browser instrumentation verified one looping stereo source across the match, with countdown and deadline cues. The PCM inspection checked section levels, clipping headroom and continuity across the loop seam. This did not measure acoustic playback on physical phone speakers.
