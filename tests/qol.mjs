@@ -98,6 +98,10 @@ try {
   const after = await cmd(h, 'view')
   assert.notEqual(after.assignment.id, before.assignment.id)
   assert.equal(after.deadline, before.deadline)
+  await h
+    .locator('.caption-fields textarea')
+    .nth(after.assignment.box_count - 1)
+    .waitFor()
   assert.equal(await h.locator('.caption-fields textarea').count(), after.assignment.box_count)
   await h.locator('.submit').click()
   await h.locator('.wait-player.complete').waitFor()

@@ -145,6 +145,7 @@ try {
   await g.getByRole('heading', { name: 'Final gallery', exact: true }).waitFor()
   assert.equal(await h.locator('.gallery article').count(), 2)
   assert.equal(await h.locator('.rank strong').first().innerText(), '1515 pts')
+  assert.deepEqual(await h.locator('.rank b').allTextContents(), ['1', '1'])
   await h.locator('#nextEntry').click()
   assert.equal(await h.locator('.gallery article:visible').count(), 2)
   await h.locator('#prevEntry').click()
