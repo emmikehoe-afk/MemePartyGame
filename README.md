@@ -1,9 +1,12 @@
 # Caption Club
 A private browser party game for 2–30 people. Play Normal, Same Meme, Topics or Relaxed with Imgflip templates, animated clips and your own photos. This independently developed game uses original artwork and sound.
 
+## Play online
+Open [Caption Club](https://emmikehoe-afk.github.io/MemePartyGame/), choose **Create Game**, and send **Copy invite link** to your group. Friends can join from other networks while your Mac is offline. Choose **Meme Studio** on the hosted site to import photos or restore a library ZIP from the local game. Each site address has its own browser library.
+
 ## Play on this Mac or the same Wi-Fi
 1. Connect **My Passport** and open `/Volumes/My Passport/MemePartyGame`.
-2. Double-click **scripts/start.command**. Keep its Terminal window open. The launcher uses Node 24 from your PATH or the installed ChatGPT app. A terminal alternative is `HOST=0.0.0.0 node scripts/server.js` from the project folder.
+2. Double-click **scripts/start.command**. Keep its Terminal window open. The launcher uses Node 24 from your PATH or the installed ChatGPT app. For a fresh GitHub download, run `zsh scripts/start.command` from the checkout. A terminal alternative is `HOST=0.0.0.0 node scripts/server.js` from the project folder.
 3. Open the LAN address printed by the launcher. Choose **Create Game**, enter a nickname and choose an avatar.
 4. Select **Copy invite link**. Friends on the same Wi-Fi open the link, enter a nickname and join. If macOS asks about incoming connections, allow the game on your private network.
 5. Choose your settings and start with at least two players. Use separate browser profiles or devices when testing two players. Each browser profile remembers one identity per site.
