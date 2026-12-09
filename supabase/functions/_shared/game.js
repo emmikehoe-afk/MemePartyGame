@@ -105,6 +105,7 @@ function startRound(r, t) {
   need(r.roster.length >= 2, 'At least two connected players are needed')
   r.round++
   r.shuffles = {}
+  r.previous = {}
   r.cards = []
   r.assign = {}
   r.cursor = 0
@@ -136,7 +137,7 @@ function finishRound(r, t) {
   rows.sort((a, b) => b.cardScore - a.cardScore || a.id.localeCompare(b.id))
   r.history.push({ round: r.round, rows, bonuses, earned, topic: r.topic })
   r.phase = 'results'
-  r.deadline = r.settings.auto ? t + r.settings.results * 1000 : 0
+  r.deadline = t + r.settings.results * 1000
 }
 function following(r, t) {
   if (
@@ -178,16 +179,22 @@ function elect(r, t) {
   }
 }
 function early(r, t) {
-  if (!r.settings.early || r.paused) return
+  if (r.paused) return
   const ids = active(r, t)
-    .filter((p) => r.roster.includes(p.id))
     .map((p) => p.id)
-  if (!ids.length) return
-  if (r.phase === 'caption' && ids.every((id) => r.cards.some((c) => c.author === id)))
+    .filter((id) => r.roster.includes(id))
+  if (
+    r.phase === 'caption' &&
+    r.settings.early &&
+    ids.length &&
+    ids.every((id) => r.cards.some((c) => c.author === id))
+  ) {
     advance(r, t)
-  else if (r.phase === 'voting' && !r.settings.buffer && r.settings.mode !== 'relaxed') {
-    const c = r.cards[r.cursor]
-    if (ids.every((id) => id === c.author || id in c.votes)) advance(r, t)
+  } else if (r.phase === 'voting' && r.settings.mode !== 'relaxed') {
+    const card = r.cards[r.cursor]
+    const voters = ids.filter((id) => id !== card.author)
+    if (voters.length && voters.every((id) => Object.hasOwn(card.votes, id)))
+      r.deadline = Math.min(r.deadline, t + 3000)
   }
 }
 export function act(r, id, a, t = Date.now()) {
@@ -208,6 +215,7 @@ export function act(r, id, a, t = Date.now()) {
   elect(r, t)
   p.seen = t
   elect(r, t)
+  if (r.phase === 'results' && !r.deadline) r.deadline = (r.paused || t) + r.settings.results * 1000
   if (!r.paused && r.deadline && t >= r.deadline) advance(r, t)
   if (!['join', 'sync', 'leave', 'profile'].includes(op) && a.stamp !== stamp(r))
     throw new Error('Room changed. Try again.')
@@ -290,7 +298,7 @@ export function act(r, id, a, t = Date.now()) {
     ]
     r.settings = settings(r.settings)
     startRound(r, t)
-  } else if (op === 'shuffle') {
+  } else if (op === 'shuffle' || op === 'previous') {
     phase(r, 'caption')
     need(
       r.settings.shuffle &&
@@ -300,13 +308,23 @@ export function act(r, id, a, t = Date.now()) {
       'Shuffle unavailable',
     )
     need(a.from === r.assign[id], 'This template has already changed')
-    const count = r.shuffles?.[id] || 0
-    need(!r.settings.shuffleLimit || count < r.settings.shuffleLimit, 'Shuffle limit reached')
-    const choices = sourcePool(r).filter((t) => t.id !== r.assign[id])
-    need(choices.length, 'This pool has only one eligible template')
-    r.rollGif = Math.random() * 100 < r.settings.gif
-    r.assign[id] = draw(r, choices).id
-    ;(r.shuffles ??= {})[id] = count + 1
+    const pool = sourcePool(r)
+    const previous = ((r.previous ??= {})[id] ??= [])
+    if (op === 'previous') {
+      const index = previous.findLastIndex((ref) => pool.some((t) => t.id === ref))
+      need(index >= 0, 'No previous meme available')
+      r.assign[id] = previous[index]
+      previous.length = index
+    } else {
+      const count = r.shuffles?.[id] || 0
+      need(!r.settings.shuffleLimit || count < r.settings.shuffleLimit, 'Shuffle limit reached')
+      const choices = pool.filter((t) => t.id !== r.assign[id])
+      need(choices.length, 'This pool has only one eligible template')
+      r.rollGif = Math.random() * 100 < r.settings.gif
+      previous.push(r.assign[id])
+      r.assign[id] = draw(r, choices).id
+      ;(r.shuffles ??= {})[id] = count + 1
+    }
   } else if (op === 'submit') {
     phase(r, 'caption')
     need(r.roster.includes(id), 'You join next round')
@@ -342,25 +360,14 @@ export function act(r, id, a, t = Date.now()) {
     )
     need(!(id in c.votes), 'Vote already received')
     need([0, 1, ...(r.settings.negative ? [-1] : [])].includes(a.value), 'Invalid vote')
-    if (a.buddy && !r.settings.buffer) {
-      need(
-        r.settings.buddy && !r.cards.some((c) => c.buddies.includes(id)),
-        'Buddy already used or disabled',
-      )
-      c.buddies.push(id)
-    }
     c.votes[id] = a.value
     early(r, t)
   } else if (op === 'buddy') {
     phase(r, 'voting')
     const c = r.cards[r.cursor]
     need(
-      r.settings.mode !== 'relaxed' &&
-        r.roster.includes(id) &&
-        c.id === a.card &&
-        c.author !== id &&
-        id in c.votes,
-      'Vote on the active meme first',
+      r.settings.mode !== 'relaxed' && r.roster.includes(id) && c.id === a.card && c.author !== id,
+      'Ineligible Meme Buddy',
     )
     need(
       r.settings.buddy && !r.cards.some((card) => card.buddies.includes(id)),
@@ -381,6 +388,7 @@ export function act(r, id, a, t = Date.now()) {
     if (r.paused) {
       if (r.deadline) r.deadline += t - r.paused
       r.paused = false
+      early(r, t)
     } else r.paused = t
   } else if (op === 'end') {
     host(r, id)
@@ -450,6 +458,9 @@ export function project(r, id, t = Date.now()) {
       .map(({ seen, gone, ...p }) => ({ ...p, online: !gone && t - seen < STALE })),
     prefetch: r.phase === 'intermission' ? media(r.cards[r.cursor]?.template) : null,
     shuffles: r.shuffles?.[id] || 0,
+    hasPrevious:
+      r.phase === 'caption' &&
+      !!r.previous?.[id]?.some((ref) => sourcePool(r).some((t) => t.id === ref)),
     waiting:
       r.phase === 'caption'
         ? r.roster.map((id) => ({ id, done: r.cards.some((c) => c.author === id) }))

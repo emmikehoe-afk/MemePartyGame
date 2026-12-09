@@ -14,6 +14,7 @@ function signature(r) {
     stamp(r),
     r.host,
     r.paused,
+    r.deadline,
     r.cards.length,
     r.cards[r.cursor] && Object.keys(r.cards[r.cursor].votes).length,
   ].join('|')
