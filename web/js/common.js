@@ -225,7 +225,7 @@ window.addEventListener('pageshow', () => {
   if (ac) unlock()
   audioPrefs()
 })
-$('#enableAudio').onclick = unlock
+$('#enableAudio')?.addEventListener('click', unlock)
 audioPrefs()
 const icons = {
   play: 'M8 4l12 8-12 8z',

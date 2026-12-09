@@ -1135,26 +1135,16 @@ async function results(el, r, seq) {
       : sorted
           .filter((p) => p.id in (last?.earned || {}))
           .sort((a, b) => last.earned[b.id] - last.earned[a.id])
-  const top = rank
-    .filter((p) =>
-      final ? p.score === rank[0]?.score : last.earned[p.id] === last.earned[rank[0]?.id],
-    )
-    .map((p) => p.name)
-    .join(' & ')
+  const points = (p) => (final ? p.score : last.earned[p.id])
+  const leaders = rank.filter((p) => points(p) === points(rank[0]))
+  const top = leaders.map((p) => p.name).join(' & ')
   el.innerHTML =
     '<section class="panel celebrate"><h2>' +
     esc(
       relaxed
         ? 'The gallery is open'
         : rank.length
-          ? top +
-            (rank.filter(
-              (p) =>
-                (final ? p.score : last.earned[p.id]) ===
-                (final ? rank[0].score : last.earned[rank[0].id]),
-            ).length > 1
-              ? ' tie!'
-              : ' wins!')
+          ? top + (leaders.length > 1 ? ' tie!' : ' wins!')
           : 'No entries this round',
     ) +
     '</h2>' +
@@ -1162,15 +1152,15 @@ async function results(el, r, seq) {
       ? '<div>' +
         rank
           .map(
-            (p, i) =>
+            (p) =>
               '<div class="rank"><b>' +
-              String(i + 1) +
+              String(1 + rank.findIndex((other) => points(other) === points(p))) +
               '</b>' +
               avatar(p) +
               '<span>' +
               esc(p.name) +
               '</span><strong>' +
-              (final ? p.score : last.earned[p.id]) +
+              points(p) +
               ' pts</strong></div>',
           )
           .join('') +
@@ -1182,7 +1172,7 @@ async function results(el, r, seq) {
     '</section><section class="panel"><div class="sectionline"><h2>' +
     (final ? 'Match gallery' : relaxed ? 'Round gallery' : 'Ranked memes') +
     '</h2>' +
-    (rows.length ? button('zip', 'Download gallery ZIP') : '') +
+    (rows.length ? button('zip', 'Download gallery ZIP') : '<p>No memes were submitted.</p>') +
     '</div><div class="gallery" style="margin-top:14px"></div></section><div class="room-actions" style="margin-top:15px">' +
     (mine()
       ? final
