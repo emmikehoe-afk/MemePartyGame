@@ -18,7 +18,7 @@ let parts = [
     Part(program: 33, volume: 0.72, pan: 0),     // fingered bass
     Part(program: 27, volume: 0.44, pan: -0.47), // clean guitar
     Part(program: 4, volume: 0.64, pan: 0.28),   // electric piano
-    Part(program: 61, volume: 0.48, pan: 0.08),  // brass section
+    Part(program: 61, volume: 0.23, pan: 0.08),  // brass section
     Part(program: 11, volume: 0.31, pan: -0.22), // vibraphone
     Part(program: 0, volume: 0.83, pan: 0)      // drum kit
 ]
@@ -113,9 +113,10 @@ for bar in 0..<32 {
             note(2, key, start + beat, length, i % 3 == 0 ? 94 : 80)
             if section == 3 && i % 2 == 0 { note(4, key + 12, start + beat + 0.012, length * 0.76, 74) }
         }
-        if section > 0 || phrase % 2 == 1 {
-            for beat in phrase % 2 == 0 ? [1.52, 3.56] : [0.24, 2.05, 3.30] {
-                for key in chord.dropFirst() { note(3, key + 12, start + beat, 0.23, 77) }
+        if section > 0 && (phrase == 2 || phrase == 5 || phrase == 7) {
+            let accent = phrase == 5 ? 2.05 : 3.30
+            for pitch in chord.dropFirst().dropLast() {
+                note(3, pitch, start + accent, 0.26, 65)
             }
         }
     }
