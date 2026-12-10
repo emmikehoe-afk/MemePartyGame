@@ -143,7 +143,7 @@ export function clockCue(phase, seconds) {
   }
 }
 async function startTheme() {
-  const response = await fetch(new URL('../art/club-after-hours.m4a', import.meta.url))
+  const response = await fetch(new URL('../art/club-after-hours.m4a?v=2', import.meta.url))
   if (!response.ok) throw Error('Soundtrack could not load')
   const buffer = await ac.decodeAudioData(await response.arrayBuffer())
   soundtrack = ac.createBufferSource()
